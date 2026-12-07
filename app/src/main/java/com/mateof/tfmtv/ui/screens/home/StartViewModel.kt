@@ -8,7 +8,9 @@ import com.mateof.tfmtv.data.model.LibraryItemDto
 import com.mateof.tfmtv.data.model.LibraryKind
 import com.mateof.tfmtv.data.repo.LibraryActions
 import com.mateof.tfmtv.data.repo.LibraryErrors
+import com.mateof.tfmtv.data.repo.Feature
 import com.mateof.tfmtv.data.repo.LibraryRepository
+import com.mateof.tfmtv.data.repo.ServerFeatures
 import com.mateof.tfmtv.media.PlayEvent
 import com.mateof.tfmtv.media.PlayLauncher
 import com.mateof.tfmtv.ui.screens.library.displayTitle
@@ -31,6 +33,8 @@ data class StartState(
     val continueFiles: List<LibraryFileDto> = emptyList(),
     /** Series with something watched and nothing half way: what comes next. */
     val nextSeries: List<LibraryItemDto> = emptyList(),
+    /** The same, from the server: the file of the next episode of each (feature library.extras). */
+    val nextEpisodes: List<LibraryFileDto> = emptyList(),
     val recentMovies: List<LibraryItemDto> = emptyList(),
     val recentSeries: List<LibraryItemDto> = emptyList(),
     val topMovies: List<LibraryItemDto> = emptyList(),
@@ -41,7 +45,8 @@ data class StartState(
 class StartViewModel @Inject constructor(
     private val repo: LibraryRepository,
     private val actions: LibraryActions,
-    private val launcher: PlayLauncher
+    private val launcher: PlayLauncher,
+    private val features: ServerFeatures
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(StartState())
@@ -63,6 +68,9 @@ class StartViewModel @Inject constructor(
                 val series = async { runCatching { repo.recent(LibraryKind.SERIES, ROW) } }
                 val played = async { runCatching { repo.top(LibraryKind.SERIES, "lastPlayed", ROW) } }
                 val best = async { runCatching { repo.top(LibraryKind.MOVIE, "rating", 3 * ROW) } }
+                val upNext = async {
+                    runCatching { if (features.has(Feature.LIBRARY_EXTRAS)) repo.upNext(ROW) else emptyList() }
+                }
 
                 val first = going.await()
                 val recent = movies.await()
@@ -84,6 +92,7 @@ class StartViewModel @Inject constructor(
                         nextSeries = played.await().getOrDefault(emptyList()).filter {
                             it.watch.episodesWatched > 0 && !it.watch.completed && it.id !in half
                         },
+                        nextEpisodes = upNext.await().getOrDefault(emptyList()),
                         topMovies = best.await().getOrDefault(emptyList())
                             .filter { !it.watch.completed && !it.watch.inProgress && (it.rating ?: 0.0) > 0 }
                             .take(ROW)

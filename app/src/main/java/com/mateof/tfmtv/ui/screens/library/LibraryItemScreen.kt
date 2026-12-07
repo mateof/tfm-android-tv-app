@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Replay
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Theaters
 import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -51,6 +52,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -62,11 +64,14 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.mateof.tfmtv.core.Format
+import com.mateof.tfmtv.data.model.CreditRole
 import com.mateof.tfmtv.data.model.LibraryEpisodeDto
 import com.mateof.tfmtv.data.model.LibraryFileDto
 import com.mateof.tfmtv.data.model.LibraryItemDetailDto
 import com.mateof.tfmtv.data.model.LibrarySeasonDto
+import com.mateof.tfmtv.data.model.VideoDto
 import com.mateof.tfmtv.media.PlayEvent
+import com.mateof.tfmtv.media.Trailers
 import com.mateof.tfmtv.ui.cast.CastSheet
 import com.mateof.tfmtv.ui.cast.CastTarget
 import com.mateof.tfmtv.ui.cast.CastViewModel
@@ -98,7 +103,10 @@ fun LibraryItemScreen(
     onIdentify: (IdentifyTarget) -> Unit,
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenItem: (String) -> Unit = {},
+    onPerson: (String) -> Unit = {},
+    onCollection: (String) -> Unit = {}
 ) {
     val vm: LibraryItemViewModel = hiltViewModel()
     val castVm: CastViewModel = hiltViewModel()
@@ -106,6 +114,11 @@ fun LibraryItemScreen(
     var episodeMenu by remember { mutableStateOf<LibraryEpisodeDto?>(null) }
     var fileMenu by remember { mutableStateOf<LibraryFileDto?>(null) }
     var seasonMenu by remember { mutableStateOf<LibrarySeasonDto?>(null) }
+    var trailerMenu by remember { mutableStateOf<List<VideoDto>?>(null) }
+    val context = LocalContext.current
+    val openTrailer: (VideoDto) -> Unit = { video ->
+        if (!Trailers.open(context, video)) vm.say("No hay ninguna aplicación que abra el tráiler. Instala YouTube en la tele.")
+    }
 
     // Reloads on every entry so progress recorded by the player shows up
     LaunchedEffect(itemId) { vm.load(itemId) }
@@ -160,7 +173,11 @@ fun LibraryItemScreen(
                         vm = vm,
                         playFocus = playFocus,
                         onCast = cast,
-                        onIdentify = { onIdentify(IdentifyTarget(itemId = item.id, kind = item.kind, query = item.title)) }
+                        onIdentify = { onIdentify(IdentifyTarget(itemId = item.id, kind = item.kind, query = item.title)) },
+                        onTrailer = {
+                            val trailers = Trailers.pick(item.videos)
+                            if (trailers.size == 1) openTrailer(trailers.first()) else trailerMenu = trailers
+                        }
                     )
                 }
             }
@@ -221,6 +238,11 @@ fun LibraryItemScreen(
                         modifier = Modifier.returnFocus(back, key)
                     )
                 }
+                if (item.missingSeasons.isNotEmpty() || item.seasons.firstOrNull { it.number == state.season }?.missingEpisodes?.isNotEmpty() == true) {
+                    item(key = "missing-${state.season}") {
+                        MissingEpisodes(item.seasons.firstOrNull { it.number == state.season }, item.missingSeasons)
+                    }
+                }
             } else if (item.files.size > 1) {
                 item { Text("Versiones", style = MaterialTheme.typography.titleLarge) }
                 items(item.files, key = { "${it.channelId}-${it.fileId}" }) { file ->
@@ -234,6 +256,38 @@ fun LibraryItemScreen(
                         onLongClick = { fileMenu = file },
                         modifier = Modifier.returnFocus(back, key)
                     )
+                }
+            }
+            item.collection?.let { saga ->
+                item(key = "saga") {
+                    SagaCard(
+                        collection = saga,
+                        urls = urls,
+                        onClick = {
+                            vm.lastFocus = "saga"
+                            onCollection(saga.id)
+                        },
+                        modifier = Modifier.padding(top = 8.dp).returnFocus(back, "saga")
+                    )
+                }
+            }
+            if (item.cast.isNotEmpty() || item.crew.isNotEmpty()) {
+                item(key = "cast-title") { SectionTitle("Reparto") }
+                item(key = "cast") {
+                    // Directors and creators go last: the cast is what people look for
+                    CreditsRow(item.cast + item.crew.filter { it.role != CreditRole.WRITER }.distinctBy { it.personId }, urls, back) { credit ->
+                        vm.lastFocus = "person/${credit.personId}"
+                        onPerson(credit.personId)
+                    }
+                }
+            }
+            if (item.recommendations.isNotEmpty()) {
+                item(key = "recs-title") { SectionTitle(if (item.isSeries) "Más series como esta" else "Más películas como esta", "en tu servidor") }
+                item(key = "recs") {
+                    ItemsRow(item.recommendations, urls, back, "rec") { rec ->
+                        vm.lastFocus = "rec/${rec.id}"
+                        onOpenItem(rec.id)
+                    }
                 }
             }
         }
@@ -284,6 +338,16 @@ fun LibraryItemScreen(
             )
         )
     }
+    trailerMenu?.let { trailers ->
+        ActionMenu(
+            title = "Tráileres",
+            subtitle = item.title,
+            onDismiss = { trailerMenu = null },
+            actions = trailers.mapIndexed { index, video ->
+                MenuAction(Trailers.label(video, index), Icons.Outlined.Theaters) { openTrailer(video) }
+            }
+        )
+    }
     CastSheet(castVm, onOpenPanel = onOpenCastPanel)
 }
 
@@ -318,6 +382,7 @@ private fun Header(item: LibraryItemDetailDto) {
                 if (item.isSeries && item.watch.episodesTotal > 0) "${item.watch.episodesWatched} de ${item.watch.episodesTotal} vistos" else null
             ).joinToString("  ·  ")
             Text(meta, style = MaterialTheme.typography.bodyMedium, color = OnSurfaceMuted)
+            item.certification?.takeIf { it.isNotBlank() }?.let { Badge(it) }
             if (item.watch.completed) Badge("Vista", strong = true)
         }
         if (item.genres.isNotEmpty()) {
@@ -338,6 +403,16 @@ private fun Header(item: LibraryItemDetailDto) {
             Text(it, style = MaterialTheme.typography.titleSmall, color = palette.accentEnd, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         item.overview?.takeIf { it.isNotBlank() }?.let { Overview(it) }
+        crewText(item.crew)?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, color = OnSurfaceMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (item.isSeries && item.missingEpisodeCount > 0) {
+            Text(
+                if (item.missingEpisodeCount == 1) "Falta 1 episodio ya emitido" else "Faltan ${item.missingEpisodeCount} episodios ya emitidos",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.accent
+            )
+        }
         item.resume?.watch?.takeIf { it.inProgress }?.let { watch ->
             Row(
                 Modifier.padding(top = 2.dp),
@@ -355,7 +430,7 @@ private fun Header(item: LibraryItemDetailDto) {
 
 /** The synopsis is focusable so a long one can be expanded with the D-pad. */
 @Composable
-private fun Overview(text: String) {
+internal fun Overview(text: String) {
     var expanded by remember { mutableStateOf(false) }
     var overflows by remember { mutableStateOf(false) }
     val body: @Composable () -> Unit = {
@@ -395,7 +470,8 @@ private fun ActionRow(
     vm: LibraryItemViewModel,
     playFocus: FocusRequester,
     onCast: (LibraryFileDto, Long) -> Unit,
-    onIdentify: () -> Unit
+    onIdentify: () -> Unit,
+    onTrailer: () -> Unit
 ) {
     val primary = vm.primaryFile()
     val resume = item.resume
@@ -427,6 +503,9 @@ private fun ActionRow(
                 vm.lastFocus = null
                 primary?.let { (file, _) -> vm.play(file, 0L) }
             })
+        }
+        if (Trailers.pick(item.videos).isNotEmpty()) {
+            PillButton(label = "Tráiler", icon = Icons.Outlined.Theaters, onClick = onTrailer)
         }
         val watched = item.watch.completed
         IconPill(

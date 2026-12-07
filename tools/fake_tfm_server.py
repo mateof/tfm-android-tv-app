@@ -112,6 +112,8 @@ watch = {(1001, "m102"): {"positionMs": 62_000, "durationMs": 180_000, "lastPlay
 for _n in (1, 2):
     watch[(1002, f"e2010{_n}")] = {"positionMs": 0, "durationMs": 180_000, "completed": True, "lastPlayedAt": "2026-11-23T21:00:00Z"}
 watch[(1001, "m104")] = {"positionMs": 0, "durationMs": 180_000, "completed": True, "lastPlayedAt": "2026-11-21T21:00:00Z"}
+# Puerto Escondido: first episode watched, nothing half way: "up next" offers the second
+watch[(1002, "e30101")] = {"positionMs": 0, "durationMs": 180_000, "completed": True, "lastPlayedAt": "2026-11-26T21:00:00Z"}
 
 ITEMS = {}
 for _i, (_t, _y, _r, _g, _m, _o) in enumerate(MOVIES, start=1):
@@ -192,7 +194,7 @@ def item_detail(iid):
     if it["kind"] == "movie":
         out["files"] = [file_dto(c, f, False) for c, f, _, _ in it["files"]]
         out["resume"] = next((f for f in out["files"] if f["watch"] and f["watch"]["positionMs"] > 0 and not f["watch"]["completed"]), None)
-        return out
+        return add_extras(iid, out)
     seasons, flat = [], []
     for s in range(1, it["seasons"] + 1):
         episodes = []
@@ -211,6 +213,112 @@ def item_detail(iid):
     going = next((e for e in flat if e["watch"] and not e["completed"] and e["watch"]["positionMs"] > 0), None)
     out["nextUp"] = going or next((e for e in flat if not e["completed"]), None)
     out["resume"] = going["files"][0] if going else None
+    return add_extras(iid, out)
+
+
+# Extras (server feature library.extras): cast and crew, trailers, sagas, recommendations, missing episodes
+PEOPLE = {
+    "11": ("Lucía Ferreiro", "Acting", "1979-03-14", "Vigo, España"),
+    "12": ("Andrés Montoya", "Acting", "1985-07-02", "Bogotá, Colombia"),
+    "13": ("Marta Iglesias", "Acting", "1990-11-23", "Lugo, España"),
+    "14": ("Tomás Rial", "Acting", "1962-01-30", "A Coruña, España"),
+    "15": ("Irene Sáez", "Acting", "1995-05-09", "Madrid, España"),
+    "21": ("Clara Novo", "Directing", "1971-09-18", "Ourense, España"),
+    "22": ("Daniel Pazos", "Writing", "1968-02-11", "Santiago de Compostela, España"),
+}
+SAGA = {"id": "500", "name": "Saga de las mareas", "items": ["movie1", "movie4"],
+        "missing": [("901", "La marea vuelve", "2027-10-01"), ("902", "Antes de la marea", "2012-04-20")]}
+
+
+def person_credit(pid, role, character=None, episodes=None):
+    name, _, _, _ = PEOPLE[pid]
+    return {"personId": pid, "name": name, "role": role, "character": character, "job": None,
+            "profileUrl": image("poster", f"persona {name}"), "episodeCount": episodes}
+
+
+def credits_of(iid):
+    n = int(re.sub(r"\D", "", iid))
+    series = ITEMS[iid]["kind"] == "series"
+    actors = ["11", "12", "13", "14", "15"]
+    actors = actors[n % 5:] + actors[:n % 5]
+    cast = [person_credit(pid, "actor", ["Ana", "Brais", "Uxía", "Xoán", "Sabela"][i], 8 if series else None) for i, pid in enumerate(actors)]
+    crew = [person_credit("21", "creator" if series else "director")] + ([] if series else [person_credit("22", "writer")])
+    return cast, crew
+
+
+def add_extras(iid, out):
+    if OLD:
+        return out
+    cast, crew = credits_of(iid)
+    others = [i for i in ITEMS if ITEMS[i]["kind"] == ITEMS[iid]["kind"] and i != iid][:4]
+    out.update({
+        "cast": cast, "crew": crew, "certification": "16", "certificationCountry": "ES",
+        "videos": [{"key": "aqz-KE-bpKQ", "site": "YouTube", "name": "Tráiler oficial", "type": "Trailer", "language": "es",
+                    "official": True, "watchUrl": "https://www.youtube.com/watch?v=aqz-KE-bpKQ",
+                    "embedUrl": "https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ"},
+                   {"key": "YE7VzlLtp-4", "site": "YouTube", "name": "Teaser", "type": "Teaser", "language": "es",
+                    "official": True, "watchUrl": "https://www.youtube.com/watch?v=YE7VzlLtp-4",
+                    "embedUrl": "https://www.youtube-nocookie.com/embed/YE7VzlLtp-4"}],
+        "recommendations": [item_dto(i) for i in others],
+    })
+    if iid in SAGA["items"]:
+        out["collection"] = {"id": SAGA["id"], "name": SAGA["name"], "posterUrl": image("poster", SAGA["name"]),
+                             "backdropUrl": image("backdrop", SAGA["name"]), "owned": len(SAGA["items"])}
+    if ITEMS[iid]["kind"] == "series":
+        # Two more episodes aired than there are files, and a whole season missing
+        for season in out["seasons"]:
+            have = len(season["episodes"])
+            season["airedEpisodeCount"] = have + 2
+            season["missingEpisodes"] = [{"season": season["number"], "number": have + k, "title": f"Capítulo {have + k}",
+                                          "airDate": "2024-03-1" + str(k)} for k in (1, 2)]
+        out["missingSeasons"] = [{"number": ITEMS[iid]["seasons"] + 1, "name": f"Temporada {ITEMS[iid]['seasons'] + 1}",
+                                  "episodeCount": 8, "airDate": "2025-01-10"}]
+        out["missingEpisodeCount"] = 2 * len(out["seasons"]) + 8
+    return out
+
+
+def person_dto(pid):
+    name, dept, born, place = PEOPLE[pid]
+    credits = []
+    for iid in ITEMS:
+        cast, crew = credits_of(iid)
+        mine = [c for c in cast + crew if c["personId"] == pid]
+        if mine:
+            credits.append({"item": item_dto(iid), "roles": sorted({c["role"] for c in mine}),
+                            "character": next((c["character"] for c in mine if c["role"] == "actor"), None),
+                            "episodeCount": next((c["episodeCount"] for c in mine if c["role"] == "actor"), None)})
+    credits.sort(key=lambda c: -(c["item"]["year"] or 0))
+    return {"id": pid, "name": name, "profileUrl": image("poster", f"persona {name}"), "knownForDepartment": dept,
+            "birthday": born + "T00:00:00Z", "placeOfBirth": place,
+            "biography": f"{name} empezó en el teatro de su ciudad y saltó al cine a los veinte años. " * 6,
+            "credits": credits}
+
+
+def collection_dto(cid):
+    parts = [{"providerId": i, "title": ITEMS[i]["title"], "year": ITEMS[i]["year"], "posterUrl": image("poster", ITEMS[i]["title"]),
+              "item": item_dto(i)} for i in SAGA["items"]]
+    parts += [{"providerId": pid, "title": t, "year": int(d[:4]), "releaseDate": d + "T00:00:00Z", "posterUrl": image("poster", t), "item": None}
+              for pid, t, d in SAGA["missing"]]
+    parts.sort(key=lambda p: p.get("releaseDate") or f"{p['year']}-01-01")
+    return {"id": cid, "name": SAGA["name"], "overview": "Las películas de un pueblo que espera al mar.",
+            "posterUrl": image("poster", SAGA["name"]), "backdropUrl": image("backdrop", SAGA["name"]),
+            "total": len(parts), "owned": len(SAGA["items"]), "parts": parts}
+
+
+def up_next():
+    out = []
+    for iid, it in ITEMS.items():
+        if it["kind"] != "series":
+            continue
+        files = sorted(it["files"], key=lambda x: (x[2], x[3]))
+        done = [i for i, (c, f, _, _) in enumerate(files) if (watch.get((c, f["id"])) or {}).get("completed")]
+        going = any((watch.get((c, f["id"])) or {}).get("positionMs", 0) > 0 and not (watch.get((c, f["id"])) or {}).get("completed")
+                    for c, f, _, _ in files)
+        if not done or going:
+            continue
+        nxt = next(((c, f) for c, f, _, _ in files[done[-1] + 1:] if not (watch.get((c, f["id"])) or {}).get("completed")), None)
+        if nxt:
+            out.append(file_dto(nxt[0], nxt[1]))
     return out
 
 
@@ -308,7 +416,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.missing()
             return self.send_json({"success": True, "data": {"apiVersion": 1, "serverVersion": "3.9.0", "features": [
                 "search.v1", "files.thumbnails", "files.content", "messages.content", "messages.browse",
-                "channels.refresh", "channels.refreshProgress", "library.scanFolders"]}})
+                "channels.refresh", "channels.refreshProgress", "library.scanFolders", "library.extras"]}})
         if path == "/api/v1/system/ping":
             return self.send_json(ok("pong"))
         if path == "/api/v1/system/info":
@@ -425,6 +533,14 @@ class Handler(BaseHTTPRequestHandler):
             kind, q = self.q.get("kind"), self.q.get("search", "").lower()
             part, page = self.paged([item_dto(i) for i in ITEMS if (not kind or ITEMS[i]["kind"] == kind) and q in ITEMS[i]["title"].lower()])
             return self.send_json(ok(part, page))
+        if rest == "up-next" and not OLD:
+            return self.send_json(ok(up_next()))
+        m = re.match(r"people/(\d+)$", rest)
+        if m and not OLD:
+            return self.send_json(ok(person_dto(m.group(1)))) if m.group(1) in PEOPLE else self.missing()
+        m = re.match(r"collections/(\d+)$", rest)
+        if m and not OLD:
+            return self.send_json(ok(collection_dto(m.group(1)))) if m.group(1) == SAGA["id"] else self.missing()
         m = re.match(r"items/(\w+)$", rest)
         if m:
             return self.send_json(ok(item_detail(m.group(1)))) if m.group(1) in ITEMS else self.missing()

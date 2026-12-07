@@ -27,7 +27,9 @@ import com.mateof.tfmtv.ui.screens.gate.GateScreen
 import com.mateof.tfmtv.ui.screens.home.HomeScreen
 import com.mateof.tfmtv.ui.screens.library.IdentifyScreen
 import com.mateof.tfmtv.ui.screens.library.IdentifyTarget
+import com.mateof.tfmtv.ui.screens.library.LibraryCollectionScreen
 import com.mateof.tfmtv.ui.screens.library.LibraryItemScreen
+import com.mateof.tfmtv.ui.screens.library.LibraryPersonScreen
 import com.mateof.tfmtv.ui.screens.player.PlayerScreen
 import com.mateof.tfmtv.ui.screens.setup.SetupScreen
 
@@ -38,6 +40,8 @@ object Routes {
     const val CHANNEL = "channel/{channelId}?name={name}"
     const val PLAYER = "player?url={url}&title={title}&channelId={channelId}&fileId={fileId}&startMs={startMs}"
     const val LIBRARY_ITEM = "library/item/{id}"
+    const val LIBRARY_PERSON = "library/person/{id}"
+    const val LIBRARY_COLLECTION = "library/collection/{id}"
     const val CAST = "cast"
     const val LIBRARY_IDENTIFY =
         "library/identify?channelId={channelId}&fileId={fileId}&itemId={itemId}&kind={kind}&q={q}&season={season}&episode={episode}"
@@ -53,6 +57,8 @@ object Routes {
         player(event.url, event.title, event.channelId, event.fileId, event.startMs)
 
     fun libraryItem(id: String) = "library/item/${Uri.encode(id)}"
+    fun libraryPerson(id: String) = "library/person/${Uri.encode(id)}"
+    fun libraryCollection(id: String) = "library/collection/${Uri.encode(id)}"
 
     fun identify(t: IdentifyTarget) =
         "library/identify?channelId=${t.channelId ?: 0}&fileId=${Uri.encode(t.fileId.orEmpty())}" +
@@ -140,7 +146,30 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
                 onIdentify = identify,
                 onPlayInternal = play,
                 onOpenCastPanel = openCast,
-                onBack = { nav.popBackStack() }
+                onBack = { nav.popBackStack() },
+                onOpenItem = { nav.navigate(Routes.libraryItem(it)) },
+                onPerson = { nav.navigate(Routes.libraryPerson(it)) },
+                onCollection = { nav.navigate(Routes.libraryCollection(it)) }
+            )
+        }
+
+        composable(
+            Routes.LIBRARY_PERSON,
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            LibraryPersonScreen(
+                personId = entry.arguments?.getString("id").orEmpty(),
+                onOpenItem = { nav.navigate(Routes.libraryItem(it)) }
+            )
+        }
+
+        composable(
+            Routes.LIBRARY_COLLECTION,
+            arguments = listOf(navArgument("id") { type = NavType.StringType })
+        ) { entry ->
+            LibraryCollectionScreen(
+                collectionId = entry.arguments?.getString("id").orEmpty(),
+                onOpenItem = { nav.navigate(Routes.libraryItem(it)) }
             )
         }
 

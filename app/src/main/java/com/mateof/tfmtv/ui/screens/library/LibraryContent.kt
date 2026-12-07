@@ -23,7 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Radar
@@ -33,11 +36,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +62,9 @@ import com.mateof.tfmtv.media.PlayEvent
 import com.mateof.tfmtv.ui.cast.CastSheet
 import com.mateof.tfmtv.ui.cast.CastTarget
 import com.mateof.tfmtv.ui.cast.CastViewModel
+import com.mateof.tfmtv.ui.components.ActionMenu
 import com.mateof.tfmtv.ui.components.AmbientBackdrop
+import com.mateof.tfmtv.ui.components.MenuAction
 import com.mateof.tfmtv.ui.components.ContentEnd
 import com.mateof.tfmtv.ui.components.ContentStart
 import com.mateof.tfmtv.ui.components.EmptyState
@@ -74,11 +82,13 @@ import com.mateof.tfmtv.ui.components.WideTile
 import com.mateof.tfmtv.ui.components.entryFocus
 import com.mateof.tfmtv.ui.components.rememberFocusReturn
 import com.mateof.tfmtv.ui.components.rememberMediaUrls
+import com.mateof.tfmtv.ui.components.requestSoon
 import com.mateof.tfmtv.ui.components.returnFocus
 import com.mateof.tfmtv.ui.components.tapClick
 import com.mateof.tfmtv.ui.components.thumbnailOf
 import com.mateof.tfmtv.ui.theme.OnSurfaceMuted
 import com.mateof.tfmtv.ui.theme.palette
+import kotlinx.coroutines.launch
 
 /** What the identify screen needs to know about the file (or item) being corrected. */
 data class IdentifyTarget(
@@ -164,7 +174,14 @@ fun LibraryContent(
                 }
             }
             if ((state.tab == LibraryTab.MOVIES || state.tab == LibraryTab.SERIES) && state.tab in state.loaded) {
-                FilterBar(state = state, onChange = vm::setFilters)
+                FilterBar(
+                    state = state,
+                    onChange = vm::setFilters,
+                    onOpen = { id ->
+                        vm.saveFocus(state.tab, id)
+                        onOpenItem(id)
+                    }
+                )
             }
 
             Box(Modifier.fillMaxSize()) {
@@ -395,13 +412,23 @@ private fun ItemGrid(
     }
 }
 
-private enum class FilterPicker { SORT, WATCH, GENRE }
+private enum class FilterPicker { SORT, WATCH, GENRE, DECADE, RATING, RUNTIME }
 
-/** Order, watch state and genre of the movie/series grid, like other media apps. */
+/** Order, watch state, genre, decade, rating and duration of the movie/series grid, and "surprise me". */
 @Composable
-private fun FilterBar(state: LibraryState, onChange: (ItemFilters) -> Unit) {
+private fun FilterBar(state: LibraryState, onChange: (ItemFilters) -> Unit, onOpen: (String) -> Unit) {
     val filters = state.itemFilters
     var open by remember { mutableStateOf<FilterPicker?>(null) }
+    var surprise by remember { mutableStateOf<LibraryItemDto?>(null) }
+    // "Quitar filtros" goes away when pressed: the focus goes to the start of the bar, not to the tabs
+    val start = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
+    var nothing by remember { mutableStateOf(false) }
+    val pick: (String?) -> Unit = { exclude ->
+        val chosen = pickSurprise(state.visibleItems, filters, exclude)
+        surprise = chosen
+        nothing = chosen == null
+    }
     Row(
         modifier = Modifier
             .horizontalScroll(rememberScrollState())
@@ -409,6 +436,7 @@ private fun FilterBar(state: LibraryState, onChange: (ItemFilters) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        IconPill(Icons.Outlined.Casino, "Sorpréndeme", { pick(null) }, modifier = Modifier.focusRequester(start))
         TabChip(label = filters.sort.label, selected = false, opens = true, onClick = { open = FilterPicker.SORT })
         TabChip(
             label = if (filters.watch == WatchFilter.ALL) "Vistas y sin ver" else filters.watch.label,
@@ -424,9 +452,31 @@ private fun FilterBar(state: LibraryState, onChange: (ItemFilters) -> Unit) {
                 onClick = { open = FilterPicker.GENRE }
             )
         }
+        val tabDecades = decades(state.tabItems)
+        if (tabDecades.size > 1 || filters.decade != null) {
+            TabChip(
+                label = filters.decade?.let(::decadeLabel) ?: "Cualquier año",
+                selected = filters.decade != null,
+                opens = true,
+                onClick = { open = FilterPicker.DECADE }
+            )
+        }
+        TabChip(
+            label = filters.minRating?.let { "Nota $it o más" } ?: "Cualquier nota",
+            selected = filters.minRating != null,
+            opens = true,
+            onClick = { open = FilterPicker.RATING }
+        )
+        TabChip(
+            label = filters.maxRuntime?.let { "Hasta ${Format.minutes(it)}" } ?: "Cualquier duración",
+            selected = filters.maxRuntime != null,
+            opens = true,
+            onClick = { open = FilterPicker.RUNTIME }
+        )
         if (filters.narrowed) {
             IconPill(Icons.Outlined.FilterAltOff, "Quitar filtros", {
-                onChange(filters.copy(watch = WatchFilter.ALL, genre = null))
+                onChange(filters.cleared())
+                scope.launch { start.requestSoon() }
             })
         }
         Text(
@@ -452,6 +502,27 @@ private fun FilterBar(state: LibraryState, onChange: (ItemFilters) -> Unit) {
             onSelect = { onChange(filters.copy(watch = it)) },
             onDismiss = { open = null }
         )
+        FilterPicker.DECADE -> OptionPicker(
+            title = "Década",
+            options = listOf(PickerOption<Int?>(null, "Cualquier año")) + decades(state.tabItems).map { PickerOption<Int?>(it, decadeLabel(it)) },
+            selected = filters.decade,
+            onSelect = { onChange(filters.copy(decade = it)) },
+            onDismiss = { open = null }
+        )
+        FilterPicker.RATING -> OptionPicker(
+            title = "Valoración",
+            options = listOf(PickerOption<Int?>(null, "Cualquier nota")) + RATING_STEPS.map { PickerOption<Int?>(it, "Nota $it o más") },
+            selected = filters.minRating,
+            onSelect = { onChange(filters.copy(minRating = it)) },
+            onDismiss = { open = null }
+        )
+        FilterPicker.RUNTIME -> OptionPicker(
+            title = "Duración",
+            options = listOf(PickerOption<Int?>(null, "Cualquier duración")) + RUNTIME_STEPS.map { PickerOption<Int?>(it, "Hasta ${Format.minutes(it)}") },
+            selected = filters.maxRuntime,
+            onSelect = { onChange(filters.copy(maxRuntime = it)) },
+            onDismiss = { open = null }
+        )
         FilterPicker.GENRE -> OptionPicker(
             title = "Género",
             options = listOf(PickerOption<String?>(null, "Todos los géneros")) +
@@ -462,7 +533,35 @@ private fun FilterBar(state: LibraryState, onChange: (ItemFilters) -> Unit) {
         )
         null -> Unit
     }
+
+    surprise?.let { item ->
+        ActionMenu(
+            title = item.title,
+            subtitle = listOfNotNull(
+                item.year?.toString(),
+                item.runtime?.takeIf { it > 0 }?.let { Format.minutes(it) },
+                item.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) },
+                item.genres.take(3).joinToString(", ").takeIf { it.isNotBlank() }
+            ).joinToString(" · "),
+            onDismiss = { surprise = null },
+            actions = listOf(
+                MenuAction("Ver la ficha", Icons.Outlined.Info) { onOpen(item.id) },
+                MenuAction("Otra", Icons.Outlined.Casino) { pick(item.id) }
+            )
+        )
+    }
+    if (nothing) {
+        ActionMenu(
+            title = "Nada que sugerir",
+            subtitle = "Ningún título sin ver cumple estos filtros.",
+            onDismiss = { nothing = false },
+            actions = listOf(MenuAction("Vale", Icons.Outlined.Check) {})
+        )
+    }
 }
+
+/** 1990 → "Años 90", 2000 → "Años 2000". */
+private fun decadeLabel(decade: Int): String = if (decade % 100 == 0) "Años $decade" else "Años ${decade % 100}"
 
 @Composable
 private fun ReviewList(

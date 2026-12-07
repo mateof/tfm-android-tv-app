@@ -64,7 +64,7 @@ data class LibraryState(
     val visibleHistory: List<LibraryFileDto>
         get() = historyFiles.filter { query.isBlank() || it.displayTitle().contains(query, ignoreCase = true) }
 
-    private val tabItems: List<LibraryItemDto> get() = if (tab == LibraryTab.MOVIES) movies else series
+    val tabItems: List<LibraryItemDto> get() = if (tab == LibraryTab.MOVIES) movies else series
 
     val itemFilters: ItemFilters get() = if (tab == LibraryTab.SERIES) seriesFilters else movieFilters
 
@@ -142,12 +142,26 @@ enum class WatchFilter(val label: String) {
 data class ItemFilters(
     val sort: LibrarySort = LibrarySort.ADDED,
     val watch: WatchFilter = WatchFilter.ALL,
-    val genre: String? = null
+    val genre: String? = null,
+    /** First year of a decade (1990 = the nineties). */
+    val decade: Int? = null,
+    /** Minimum rating, 0-10. */
+    val minRating: Int? = null,
+    /** Maximum runtime in minutes (per episode for series). */
+    val maxRuntime: Int? = null
 ) {
-    val narrowed: Boolean get() = watch != WatchFilter.ALL || genre != null
+    val narrowed: Boolean get() = watch != WatchFilter.ALL || genre != null || decade != null || minRating != null || maxRuntime != null
 
     fun apply(items: List<LibraryItemDto>): List<LibraryItemDto> =
-        items.filter { (genre == null || genre in it.genres) && it.matches(watch) }.sortedWith(comparator())
+        items.filter {
+            (genre == null || genre in it.genres) && it.matches(watch) &&
+                (decade == null || (it.year != null && it.year in decade until decade + 10)) &&
+                (minRating == null || (it.rating ?: 0.0) >= minRating) &&
+                (maxRuntime == null || (it.runtime != null && it.runtime in 1..maxRuntime))
+        }.sortedWith(comparator())
+
+    /** Without what narrows the list down; the order stays. */
+    fun cleared(): ItemFilters = ItemFilters(sort = sort)
 
     private fun comparator(): Comparator<LibraryItemDto> {
         val byTitle = compareBy(TITLE_ORDER) { it: LibraryItemDto -> it.title }
@@ -166,6 +180,24 @@ data class ItemFilters(
             Collator.getInstance(Locale("es")).apply { strength = Collator.PRIMARY }.let { c -> Comparator { a, b -> c.compare(a, b) } }
     }
 }
+
+/**
+ * "Surprise me": a title at random among [items] (already filtered), not
+ * watched unless the watch filter asks for something else, and not [exclude]
+ * (the one shown before) when there is another.
+ */
+fun pickSurprise(items: List<LibraryItemDto>, filters: ItemFilters, exclude: String? = null, random: kotlin.random.Random = kotlin.random.Random): LibraryItemDto? {
+    val pool = if (filters.watch == WatchFilter.ALL) items.filter { it.matches(WatchFilter.UNWATCHED) } else items
+    val choices = pool.filter { it.id != exclude }.ifEmpty { pool }
+    return choices.takeIf { it.isNotEmpty() }?.random(random)
+}
+
+/** Decades offered by the filter, newest first. */
+fun decades(items: List<LibraryItemDto>): List<Int> =
+    items.mapNotNull { it.year?.let { y -> y / 10 * 10 } }.distinct().sortedDescending()
+
+val RATING_STEPS = listOf(6, 7, 8)
+val RUNTIME_STEPS = listOf(30, 60, 90, 120)
 
 /** A series counts as started as soon as one episode has been watched. */
 private fun LibraryItemDto.matches(filter: WatchFilter): Boolean {

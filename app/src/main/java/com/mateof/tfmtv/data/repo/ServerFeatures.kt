@@ -21,6 +21,8 @@ object Feature {
     const val MESSAGE_CONTENT = "messages.content"
     const val MESSAGES_BROWSE = "messages.browse"
     const val REFRESH_PROGRESS = "channels.refreshProgress"
+    /** Cast, trailers, sagas, missing episodes, people and up next in the library. */
+    const val LIBRARY_EXTRAS = "library.extras"
 }
 
 /**
