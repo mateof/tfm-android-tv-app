@@ -114,7 +114,7 @@ fun StartContent(
 
     // Without favourites the own channels are the closest thing to them.
     val channels = favorites.ifEmpty { ownChannels }
-    val empty = state.continueFiles.isEmpty() && state.nextSeries.isEmpty() && state.recentMovies.isEmpty() &&
+    val empty = state.continueFiles.isEmpty() && state.nextSeries.isEmpty() && state.nextEpisodes.isEmpty() && state.recentMovies.isEmpty() &&
         state.recentSeries.isEmpty() && channels.isEmpty()
 
     Box(Modifier.fillMaxSize()) {
@@ -223,7 +223,7 @@ private fun Rows(
     }
     val firstRow = when {
         state.continueFiles.isNotEmpty() -> "continue"
-        state.nextSeries.isNotEmpty() -> "next"
+        state.nextEpisodes.isNotEmpty() || state.nextSeries.isNotEmpty() -> "next"
         state.recentMovies.isNotEmpty() -> "movies"
         state.recentSeries.isNotEmpty() -> "series"
         else -> "channels"
@@ -262,7 +262,28 @@ private fun Rows(
                     }
                 }
             }
-            if (state.nextSeries.isNotEmpty()) item(key = "next") {
+            if (state.nextEpisodes.isNotEmpty()) item(key = "next") {
+                MediaRow("Siguiente episodio", spec = rowSpec) {
+                    itemsIndexed(state.nextEpisodes, key = { _, f -> fileKey(f) }) { index, file ->
+                        val item = file.item
+                        WideTile(
+                            title = item?.title ?: file.fileName,
+                            subtitle = file.episodeLabel(),
+                            imageUrl = urls.libraryImage(item?.backdropUrl, "w500") ?: thumbnailOf(file.file),
+                            placeholder = Icons.Outlined.Tv,
+                            onClick = {
+                                vm.lastFocus = "next/${fileKey(file)}"
+                                vm.play(file, 0L)
+                            },
+                            onLongClick = { onMenu(LibraryMenuTarget.File(file)) },
+                            onFocused = { onHero(file.hero(urls, "Siguiente episodio")) },
+                            modifier = Modifier.width(204.dp)
+                                .entryFocus(firstRow == "next" && index == 0)
+                                .returnFocus(back, "next/${fileKey(file)}")
+                        )
+                    }
+                }
+            } else if (state.nextSeries.isNotEmpty()) item(key = "next") {
                 MediaRow("Siguiente episodio", spec = rowSpec) {
                     itemsIndexed(state.nextSeries, key = { _, i -> i.id }) { index, item ->
                         WideTile(
@@ -378,9 +399,9 @@ private fun fileKey(file: LibraryFileDto) = "${file.channelId}-${file.fileId}"
 private fun LibraryFileDto.episodeLabel(): String? =
     if (item?.kind == LibraryKind.SERIES && episode != null) "T${season ?: 1} E$episode" else null
 
-private fun LibraryFileDto.hero(urls: MediaUrls) = Hero(
+private fun LibraryFileDto.hero(urls: MediaUrls, kicker: String = "Continuar viendo") = Hero(
     key = "file-$channelId-$fileId",
-    kicker = "Continuar viendo",
+    kicker = kicker,
     title = item?.title ?: fileName,
     meta = listOfNotNull(
         episodeLabel(),

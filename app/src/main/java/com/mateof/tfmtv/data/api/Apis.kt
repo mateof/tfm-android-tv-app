@@ -16,7 +16,9 @@ import com.mateof.tfmtv.data.model.GlobalSearchDto
 import com.mateof.tfmtv.data.model.SystemInfoDto
 import com.mateof.tfmtv.data.model.IdentifyItemRequest
 import com.mateof.tfmtv.data.model.ItemWatchedRequest
+import com.mateof.tfmtv.data.model.CollectionDto
 import com.mateof.tfmtv.data.model.LibraryFileDto
+import com.mateof.tfmtv.data.model.PersonDto
 import com.mateof.tfmtv.data.model.LibraryItemDetailDto
 import com.mateof.tfmtv.data.model.LibraryItemDto
 import com.mateof.tfmtv.data.model.LibraryScanRequest
@@ -212,6 +214,25 @@ interface LibraryApi {
 
     @GET("api/v1/library/items/{id}")
     suspend fun item(@Path("id") id: String): ApiEnvelope<LibraryItemDetailDto>
+
+    /** The next episode of each series being followed (feature library.extras). */
+    @GET("api/v1/library/up-next")
+    suspend fun upNext(
+        @Query("limit") limit: Int = 30,
+        @Query("includeHidden") includeHidden: Boolean = false
+    ): ApiEnvelope<List<LibraryFileDto>>
+
+    @GET("api/v1/library/people/{personId}")
+    suspend fun person(
+        @Path("personId") personId: String,
+        @Query("includeHidden") includeHidden: Boolean = false
+    ): ApiEnvelope<PersonDto>
+
+    @GET("api/v1/library/collections/{id}")
+    suspend fun collection(
+        @Path("id") id: String,
+        @Query("includeHidden") includeHidden: Boolean = false
+    ): ApiEnvelope<CollectionDto>
 
     @GET("api/v1/library/continue")
     suspend fun continueWatching(

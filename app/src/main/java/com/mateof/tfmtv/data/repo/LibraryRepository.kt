@@ -5,6 +5,7 @@ import com.mateof.tfmtv.core.apiCall
 import com.mateof.tfmtv.core.apiCallNullable
 import com.mateof.tfmtv.core.apiCallPaged
 import com.mateof.tfmtv.data.api.LibraryApi
+import com.mateof.tfmtv.data.model.CollectionDto
 import com.mateof.tfmtv.data.model.IdentifyItemRequest
 import com.mateof.tfmtv.data.model.ItemWatchedRequest
 import com.mateof.tfmtv.data.model.LibraryFileDto
@@ -14,6 +15,7 @@ import com.mateof.tfmtv.data.model.LibraryScanRequest
 import com.mateof.tfmtv.data.model.LibraryScanStateDto
 import com.mateof.tfmtv.data.model.LibraryStatsDto
 import com.mateof.tfmtv.data.model.MatchFileRequest
+import com.mateof.tfmtv.data.model.PersonDto
 import com.mateof.tfmtv.data.model.ProviderCandidateDto
 import com.mateof.tfmtv.data.prefs.ServerPreferences
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +94,18 @@ class LibraryRepository @Inject constructor(
 
     suspend fun item(id: String): LibraryItemDetailDto = withContext(Dispatchers.IO) {
         apiCall { api.item(id) }
+    }
+
+    suspend fun upNext(limit: Int): List<LibraryFileDto> = withContext(Dispatchers.IO) {
+        apiCall { api.upNext(limit = limit, includeHidden = hidden) }
+    }
+
+    suspend fun person(id: String): PersonDto = withContext(Dispatchers.IO) {
+        apiCall { api.person(id, includeHidden = hidden) }
+    }
+
+    suspend fun collection(id: String): CollectionDto = withContext(Dispatchers.IO) {
+        apiCall { api.collection(id, includeHidden = hidden) }
     }
 
     suspend fun continueWatching(): List<LibraryFileDto> = withContext(Dispatchers.IO) {

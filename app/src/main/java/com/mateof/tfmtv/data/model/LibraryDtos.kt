@@ -131,7 +131,10 @@ data class LibrarySeasonDto(
     val posterUrl: String? = null,
     val episodeCount: Int? = null,
     val episodes: List<LibraryEpisodeDto> = emptyList(),
-    val episodesWatched: Int = 0
+    val episodesWatched: Int = 0,
+    /** Aired episodes without a file; empty when the server does not know (feature library.extras). */
+    val missingEpisodes: List<MissingEpisodeDto> = emptyList(),
+    val airedEpisodeCount: Int? = null
 )
 
 @Serializable
@@ -162,10 +165,126 @@ data class LibraryItemDetailDto(
     val files: List<LibraryFileDto> = emptyList(),
     val seasons: List<LibrarySeasonDto> = emptyList(),
     val nextUp: LibraryEpisodeDto? = null,
-    val resume: LibraryFileDto? = null
+    val resume: LibraryFileDto? = null,
+    // Feature library.extras: empty on older servers or titles TMDB does not know
+    val cast: List<CreditDto> = emptyList(),
+    val crew: List<CreditDto> = emptyList(),
+    val videos: List<VideoDto> = emptyList(),
+    val collection: CollectionRefDto? = null,
+    val recommendations: List<LibraryItemDto> = emptyList(),
+    val certification: String? = null,
+    val certificationCountry: String? = null,
+    val missingSeasons: List<MissingSeasonDto> = emptyList(),
+    val missingEpisodeCount: Int = 0
 ) {
     val isSeries: Boolean get() = kind == LibraryKind.SERIES
 }
+
+object CreditRole {
+    const val ACTOR = "actor"
+    const val DIRECTOR = "director"
+    const val WRITER = "writer"
+    const val CREATOR = "creator"
+}
+
+/** A person of the cast or the crew; [personId] is the TMDB id of `library/people/{id}`. */
+@Serializable
+data class CreditDto(
+    val personId: String = "",
+    val name: String = "",
+    val role: String = CreditRole.ACTOR,
+    val character: String? = null,
+    val job: String? = null,
+    val profileUrl: String? = null,
+    val episodeCount: Int? = null
+)
+
+/** A trailer or teaser at YouTube or Vimeo. */
+@Serializable
+data class VideoDto(
+    val key: String = "",
+    val site: String = "",
+    val name: String? = null,
+    val type: String = "",
+    val language: String? = null,
+    val country: String? = null,
+    val official: Boolean = false,
+    val publishedAt: String? = null,
+    val watchUrl: String = "",
+    val embedUrl: String = ""
+)
+
+@Serializable
+data class CollectionRefDto(
+    val id: String = "",
+    val name: String = "",
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val owned: Int = 0
+)
+
+@Serializable
+data class MissingSeasonDto(
+    val number: Int = 0,
+    val name: String? = null,
+    val episodeCount: Int? = null,
+    val airDate: String? = null,
+    val posterUrl: String? = null
+)
+
+@Serializable
+data class MissingEpisodeDto(
+    val season: Int = 0,
+    val number: Int = 0,
+    val title: String? = null,
+    val airDate: String? = null
+)
+
+@Serializable
+data class PersonDto(
+    val id: String = "",
+    val name: String = "",
+    val profileUrl: String? = null,
+    val biography: String? = null,
+    val birthday: String? = null,
+    val deathday: String? = null,
+    val placeOfBirth: String? = null,
+    val knownForDepartment: String? = null,
+    val credits: List<PersonCreditDto> = emptyList()
+)
+
+@Serializable
+data class PersonCreditDto(
+    val item: LibraryItemDto = LibraryItemDto(),
+    val roles: List<String> = emptyList(),
+    val character: String? = null,
+    val job: String? = null,
+    val episodeCount: Int? = null
+)
+
+@Serializable
+data class CollectionDto(
+    val id: String = "",
+    val name: String = "",
+    val overview: String? = null,
+    val posterUrl: String? = null,
+    val backdropUrl: String? = null,
+    val total: Int = 0,
+    val owned: Int = 0,
+    val parts: List<CollectionPartDto> = emptyList()
+)
+
+@Serializable
+data class CollectionPartDto(
+    val providerId: String = "",
+    val title: String = "",
+    val year: Int? = null,
+    val releaseDate: String? = null,
+    val overview: String? = null,
+    val posterUrl: String? = null,
+    /** The movie in the library; null when it is not. */
+    val item: LibraryItemDto? = null
+)
 
 @Serializable
 data class ProviderCandidateDto(
