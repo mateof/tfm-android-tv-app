@@ -32,6 +32,7 @@ import com.mateof.tfmtv.ui.screens.library.LibraryItemScreen
 import com.mateof.tfmtv.ui.screens.library.LibraryPersonScreen
 import com.mateof.tfmtv.ui.screens.player.PlayerScreen
 import com.mateof.tfmtv.ui.screens.setup.SetupScreen
+import com.mateof.tfmtv.ui.screens.trailer.TrailerScreen
 
 object Routes {
     const val GATE = "gate"
@@ -43,6 +44,7 @@ object Routes {
     const val LIBRARY_PERSON = "library/person/{id}"
     const val LIBRARY_COLLECTION = "library/collection/{id}"
     const val CAST = "cast"
+    const val TRAILER = "trailer/{key}?title={title}"
     const val LIBRARY_IDENTIFY =
         "library/identify?channelId={channelId}&fileId={fileId}&itemId={itemId}&kind={kind}&q={q}&season={season}&episode={episode}"
 
@@ -59,6 +61,7 @@ object Routes {
     fun libraryItem(id: String) = "library/item/${Uri.encode(id)}"
     fun libraryPerson(id: String) = "library/person/${Uri.encode(id)}"
     fun libraryCollection(id: String) = "library/collection/${Uri.encode(id)}"
+    fun trailer(key: String, title: String) = "trailer/${Uri.encode(key)}?title=${Uri.encode(title)}"
 
     fun identify(t: IdentifyTarget) =
         "library/identify?channelId=${t.channelId ?: 0}&fileId=${Uri.encode(t.fileId.orEmpty())}" +
@@ -149,7 +152,22 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
                 onBack = { nav.popBackStack() },
                 onOpenItem = { nav.navigate(Routes.libraryItem(it)) },
                 onPerson = { nav.navigate(Routes.libraryPerson(it)) },
-                onCollection = { nav.navigate(Routes.libraryCollection(it)) }
+                onCollection = { nav.navigate(Routes.libraryCollection(it)) },
+                onTrailer = { key, title -> nav.navigate(Routes.trailer(key, title)) }
+            )
+        }
+
+        composable(
+            Routes.TRAILER,
+            arguments = listOf(
+                navArgument("key") { type = NavType.StringType },
+                navArgument("title") { type = NavType.StringType; defaultValue = "" }
+            )
+        ) { entry ->
+            TrailerScreen(
+                videoKey = entry.arguments?.getString("key").orEmpty(),
+                title = entry.arguments?.getString("title").orEmpty(),
+                onBack = { nav.popBackStack() }
             )
         }
 

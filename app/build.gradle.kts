@@ -16,8 +16,8 @@ android {
         // Fire TV sticks of the 2015-2018 generation still run API 22-25.
         minSdk = 23
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.6.0"
+        versionCode = 17
+        versionName = "0.6.1"
     }
 
     signingConfigs {
@@ -112,6 +112,8 @@ dependencies {
     implementation(libs.media3.ui)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.nextlib.media3ext)
+    // Keeps the app on its own lifecycle version; the player only needs LifecycleEventObserver
+    implementation(libs.youtube.player) { exclude(group = "androidx.lifecycle") }
 
     // Images
     implementation(libs.coil.compose)

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mateof.tfmtv.core.userMessage
 import com.mateof.tfmtv.data.model.LibraryEpisodeDto
+import com.mateof.tfmtv.data.prefs.ServerPreferences
+import com.mateof.tfmtv.data.prefs.TrailerPlayer
 import com.mateof.tfmtv.data.model.LibraryFileDto
 import com.mateof.tfmtv.data.model.LibraryItemDetailDto
 import com.mateof.tfmtv.data.repo.LibraryActions
@@ -36,8 +38,12 @@ data class LibraryItemState(
 class LibraryItemViewModel @Inject constructor(
     private val repo: LibraryRepository,
     private val actions: LibraryActions,
-    private val launcher: PlayLauncher
+    private val launcher: PlayLauncher,
+    private val prefs: ServerPreferences
 ) : ViewModel() {
+
+    /** Where trailers play, from the settings. */
+    val trailerPlayer: TrailerPlayer get() = prefs.trailerPlayer.value
 
     /** The episode or version the screen was left through. */
     var lastFocus: String? = null

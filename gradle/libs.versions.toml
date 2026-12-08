@@ -19,6 +19,8 @@ hilt-navigation-compose = "1.2.0"
 # Aligned with NextLib (FFmpeg software decoders), which is built against 1.3.1.
 media3 = "1.3.1"
 nextlib = "0.7.1"
+# Embedded YouTube player (IFrame API in a WebView) for trailers.
+youtube-player = "13.1.0"
 desugar = "2.1.4"
 junit = "4.13.2"
 
@@ -66,6 +68,7 @@ media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "medi
 media3-datasource-okhttp = { group = "androidx.media3", name = "media3-datasource-okhttp", version.ref = "media3" }
 
 # FFmpeg software decoders + extra extractors (AVI, MKV codecs, AC3/DTS/EAC3…).
+youtube-player = { group = "com.pierfrancescosoffritti.androidyoutubeplayer", name = "core", version.ref = "youtube-player" }
 nextlib-media3ext = { group = "com.github.anilbeesetti.nextlib", name = "nextlib-media3ext", version.ref = "nextlib" }
 
 desugar-jdk-libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar" }
