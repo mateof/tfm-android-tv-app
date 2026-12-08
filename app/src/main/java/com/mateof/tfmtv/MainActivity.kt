@@ -7,6 +7,9 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mateof.tfmtv.cast.CastPanelRequests
 import com.mateof.tfmtv.ui.TfmTvNavHost
@@ -23,6 +26,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hideSystemBars()
         if (savedInstanceState == null) handle(intent)
         setContent {
             val accent by prefs.accent.collectAsStateWithLifecycle()
@@ -34,6 +38,25 @@ class MainActivity : ComponentActivity() {
                         .appBackground()
                 )
             }
+        }
+    }
+
+    /** A dialog or the keyboard can bring the bars back: hide them again on return. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    /**
+     * On a phone or tablet the status and navigation bars stay over the app, which is
+     * full screen everywhere (a television has none). A swipe from the edge shows them
+     * for a moment.
+     */
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 
