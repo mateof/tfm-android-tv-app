@@ -47,6 +47,14 @@ enum class CastRouteMode(val label: String) {
     RELAY("A través de este aparato")
 }
 
+/** Where the trailers of the library play. */
+enum class TrailerPlayer(val label: String) {
+    AUTO("Automático"),
+    SMARTTUBE("SmartTube"),
+    YOUTUBE("App de YouTube"),
+    INTERNAL("Dentro de TFM TV")
+}
+
 /** Focus colour of the whole app. */
 enum class AccentChoice(val label: String) {
     OCEAN("Océano"),
@@ -79,6 +87,7 @@ class ServerPreferences @Inject constructor(
         val EFFECTS = stringPreferencesKey("effects")
         val THUMBNAILS = booleanPreferencesKey("video_thumbnails")
         val AUTOPLAY = booleanPreferencesKey("autoplay_next")
+        val TRAILER_PLAYER = stringPreferencesKey("trailer_player")
         val AUDIO_LANGUAGE = stringPreferencesKey("audio_language")
         val TEXT_LANGUAGE = stringPreferencesKey("text_language")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
@@ -129,6 +138,10 @@ class ServerPreferences @Inject constructor(
         .map { it[Keys.THUMBNAILS] ?: true }
         .stateIn(scope, SharingStarted.Eagerly, true)
 
+    val trailerPlayer: StateFlow<TrailerPlayer> = context.dataStore.data
+        .map { p -> TrailerPlayer.entries.firstOrNull { it.name == p[Keys.TRAILER_PLAYER] } ?: TrailerPlayer.AUTO }
+        .stateIn(scope, SharingStarted.Eagerly, TrailerPlayer.AUTO)
+
     val autoplayNext: StateFlow<Boolean> = context.dataStore.data
         .map { it[Keys.AUTOPLAY] ?: true }
         .stateIn(scope, SharingStarted.Eagerly, true)
@@ -155,6 +168,10 @@ class ServerPreferences @Inject constructor(
 
     suspend fun saveThumbnails(value: Boolean) {
         context.dataStore.edit { p -> p[Keys.THUMBNAILS] = value }
+    }
+
+    suspend fun saveTrailerPlayer(value: TrailerPlayer) {
+        context.dataStore.edit { p -> p[Keys.TRAILER_PLAYER] = value.name }
     }
 
     suspend fun saveAutoplayNext(value: Boolean) {

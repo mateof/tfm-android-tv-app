@@ -54,6 +54,7 @@ import com.mateof.tfmtv.data.prefs.AccentChoice
 import com.mateof.tfmtv.data.prefs.CastRouteMode
 import com.mateof.tfmtv.data.prefs.EffectsMode
 import com.mateof.tfmtv.data.prefs.ServerPreferences
+import com.mateof.tfmtv.data.prefs.TrailerPlayer
 import com.mateof.tfmtv.data.prefs.VideoPlayerChoice
 import com.mateof.tfmtv.data.repo.ServerFeatures
 import com.mateof.tfmtv.media.VideoPlayers
@@ -100,6 +101,7 @@ data class SettingsState(
     val effects: EffectsMode = EffectsMode.AUTO,
     val thumbnails: Boolean = true,
     val autoplay: Boolean = true,
+    val trailerPlayer: TrailerPlayer = TrailerPlayer.AUTO,
     val appVersion: String = "",
     val update: UpdateState = UpdateState()
 )
@@ -123,6 +125,7 @@ class SettingsViewModel @Inject constructor(
             effects = prefs.effects.value,
             thumbnails = prefs.thumbnails.value,
             autoplay = prefs.autoplayNext.value,
+            trailerPlayer = prefs.trailerPlayer.value,
             appVersion = updater.currentVersion
         )
     )
@@ -137,6 +140,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.effects.collect { v -> _state.update { it.copy(effects = v) } } }
         viewModelScope.launch { prefs.thumbnails.collect { v -> _state.update { it.copy(thumbnails = v) } } }
         viewModelScope.launch { prefs.autoplayNext.collect { v -> _state.update { it.copy(autoplay = v) } } }
+        viewModelScope.launch { prefs.trailerPlayer.collect { v -> _state.update { it.copy(trailerPlayer = v) } } }
         viewModelScope.launch {
             features.capabilities.collect { c -> _state.update { it.copy(serverVersion = c.serverVersion, features = c.features.size) } }
         }
@@ -146,6 +150,7 @@ class SettingsViewModel @Inject constructor(
     fun setCastRoute(value: CastRouteMode) = viewModelScope.launch { prefs.saveCastRoute(value) }
     fun setAccent(value: AccentChoice) = viewModelScope.launch { prefs.saveAccent(value) }
     fun setEffects(value: EffectsMode) = viewModelScope.launch { prefs.saveEffects(value) }
+    fun setTrailerPlayer(value: TrailerPlayer) = viewModelScope.launch { prefs.saveTrailerPlayer(value) }
     fun toggleThumbnails() = viewModelScope.launch { prefs.saveThumbnails(!_state.value.thumbnails) }
     fun toggleAutoplay() = viewModelScope.launch { prefs.saveAutoplayNext(!_state.value.autoplay) }
     fun toggleHiddenChannels() = viewModelScope.launch { prefs.saveShowHiddenChannels(!_state.value.showHiddenChannels) }
@@ -203,7 +208,7 @@ private enum class Category(val label: String, val icon: ImageVector) {
     APP("Aplicación", Icons.Outlined.Info)
 }
 
-private enum class Choice { PLAYER, ACCENT, EFFECTS, CAST }
+private enum class Choice { PLAYER, TRAILER, ACCENT, EFFECTS, CAST }
 
 /** Categories on the left, their settings on the right; moving over a category shows it. */
 @Composable
@@ -254,6 +259,12 @@ fun SettingsContent(onReconfigure: () -> Unit) {
                             vm::toggleAutoplay
                         )
                         Note("El idioma del audio y de los subtítulos que elijas en el reproductor se recuerda para los siguientes vídeos.")
+                        Setting("Tráileres", state.trailerPlayer.label, onClick = { choice = Choice.TRAILER })
+                        Note(
+                            "Automático usa SmartTube si está instalado, si no la app de YouTube, y si no hay ninguna " +
+                                "los pone dentro de TFM TV. Dentro de TFM TV puede haber anuncios y algunos tráileres " +
+                                "no se dejan ver fuera de YouTube; entonces se ofrece abrirlos fuera."
+                        )
                     }
 
                     Category.LOOK -> Section("Apariencia") {
@@ -299,6 +310,9 @@ fun SettingsContent(onReconfigure: () -> Unit) {
     when (choice) {
         Choice.PLAYER -> OptionPicker(
             "Reproductor de vídeo", playerOptions(state), state.videoPlayer, { vm.setVideoPlayer(it) }, { choice = null }
+        )
+        Choice.TRAILER -> OptionPicker(
+            "Tráileres", TrailerPlayer.entries.map { PickerOption(it, it.label) }, state.trailerPlayer, { vm.setTrailerPlayer(it) }, { choice = null }
         )
         Choice.ACCENT -> OptionPicker(
             "Color", AccentChoice.entries.map { PickerOption(it, it.label) }, state.accent, { vm.setAccent(it) }, { choice = null }

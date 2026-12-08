@@ -106,7 +106,8 @@ fun LibraryItemScreen(
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit = {},
     onPerson: (String) -> Unit = {},
-    onCollection: (String) -> Unit = {}
+    onCollection: (String) -> Unit = {},
+    onTrailer: (key: String, title: String) -> Unit = { _, _ -> }
 ) {
     val vm: LibraryItemViewModel = hiltViewModel()
     val castVm: CastViewModel = hiltViewModel()
@@ -117,7 +118,11 @@ fun LibraryItemScreen(
     var trailerMenu by remember { mutableStateOf<List<VideoDto>?>(null) }
     val context = LocalContext.current
     val openTrailer: (VideoDto) -> Unit = { video ->
-        if (!Trailers.open(context, video)) vm.say("No hay ninguna aplicación que abra el tráiler. Instala YouTube en la tele.")
+        when (Trailers.open(context, video, vm.trailerPlayer)) {
+            Trailers.Outcome.OPENED -> Unit
+            Trailers.Outcome.INTERNAL -> onTrailer(video.key, state.item?.title.orEmpty())
+            Trailers.Outcome.NONE -> vm.say("No hay ninguna aplicación que abra este tráiler.")
+        }
     }
 
     // Reloads on every entry so progress recorded by the player shows up
