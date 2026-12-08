@@ -131,6 +131,7 @@ class PlayerViewModel @Inject constructor(
         val extractorsFactory = DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
         player = ExoPlayer.Builder(context, renderersFactory)
+            .setLoadControl(com.mateof.tfmtv.media.Buffering.loadControl())
             .setMediaSourceFactory(
                 DefaultMediaSourceFactory(
                     DefaultDataSource.Factory(context, httpFactory),
