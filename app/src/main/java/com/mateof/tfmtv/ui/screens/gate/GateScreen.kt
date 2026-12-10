@@ -44,7 +44,8 @@ data class GateState(
 @HiltViewModel
 class GateViewModel @Inject constructor(
     private val prefs: ServerPreferences,
-    private val system: SystemApi
+    private val system: SystemApi,
+    private val session: com.mateof.tfmtv.data.repo.UserSession
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GateState())
@@ -61,7 +62,11 @@ class GateViewModel @Inject constructor(
                 return@launch
             }
             runCatching { system.ping() }
-                .onSuccess { _state.update { GateState(checking = false, ready = true) } }
+                .onSuccess {
+                    // What this app may show (everything for the administrator)
+                    session.load()
+                    _state.update { GateState(checking = false, ready = true) }
+                }
                 .onFailure { e ->
                     _state.update { GateState(checking = false, error = e.userMessage()) }
                 }

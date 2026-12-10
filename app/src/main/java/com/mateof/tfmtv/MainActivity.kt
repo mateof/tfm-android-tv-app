@@ -23,6 +23,7 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var prefs: ServerPreferences
+    @Inject lateinit var session: com.mateof.tfmtv.data.repo.UserSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -31,12 +32,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val accent by prefs.accent.collectAsStateWithLifecycle()
             val effects by prefs.effects.collectAsStateWithLifecycle()
+            val user by session.user.collectAsStateWithLifecycle()
             TfmTvTheme(accent, effects) {
-                TfmTvNavHost(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .appBackground()
-                )
+                androidx.compose.runtime.CompositionLocalProvider(com.mateof.tfmtv.ui.LocalSessionUser provides user) {
+                    TfmTvNavHost(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .appBackground()
+                    )
+                }
             }
         }
     }

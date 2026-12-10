@@ -109,6 +109,7 @@ fun LibraryItemScreen(
     onCollection: (String) -> Unit = {},
     onTrailer: (key: String, title: String) -> Unit = { _, _ -> }
 ) {
+    val isAdmin = com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin
     val vm: LibraryItemViewModel = hiltViewModel()
     val castVm: CastViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -315,7 +316,7 @@ fun LibraryItemScreen(
                     episode.files.drop(1).forEach { other ->
                         add(MenuAction("Otra copia: ${other.fileName}", Icons.Outlined.Movie) { vm.play(other, other.watch?.takeIf { it.inProgress }?.positionMs ?: 0L) })
                     }
-                    add(MenuAction("Corregir identificación", Icons.Outlined.Edit) {
+                    if (isAdmin) add(MenuAction("Corregir identificación", Icons.Outlined.Edit) {
                         onIdentify(file.identifyTarget().copy(kind = item.kind, query = item.title, season = episode.season, episode = episode.number))
                     })
                 }
@@ -519,8 +520,10 @@ private fun ActionRow(
             onClick = vm::toggleWatched
         )
         IconPill(Icons.Outlined.Cast, "Enviar a la tele", { primary?.let { (file, start) -> onCast(file, start) } }, enabled = primary != null)
-        IconPill(Icons.Outlined.Edit, "Corregir identificación", onIdentify)
-        IconPill(Icons.Outlined.Sync, "Actualizar datos", vm::refreshMetadata)
+        if (com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin) {
+            IconPill(Icons.Outlined.Edit, "Corregir identificación", onIdentify)
+            IconPill(Icons.Outlined.Sync, "Actualizar datos", vm::refreshMetadata)
+        }
     }
 }
 

@@ -108,6 +108,7 @@ fun LibraryContent(
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit
 ) {
+    val isAdmin = com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin
     val vm: LibraryViewModel = hiltViewModel()
     val castVm: CastViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -137,7 +138,8 @@ fun LibraryContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                LibraryTab.entries.forEach { tab ->
+                // Identifying files is the administrator's
+                LibraryTab.entries.filter { it != LibraryTab.REVIEW || isAdmin }.forEach { tab ->
                     TabChip(
                         label = tab.label,
                         selected = state.tab == tab,
@@ -150,7 +152,7 @@ fun LibraryContent(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                IconPill(
+                if (isAdmin) IconPill(
                     icon = if (state.scanning) Icons.Outlined.Close else Icons.Outlined.Radar,
                     label = if (state.scanning) "Cancelar escaneo" else "Reescanear",
                     selected = state.scanning,

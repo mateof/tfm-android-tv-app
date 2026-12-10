@@ -30,6 +30,9 @@ import androidx.lifecycle.viewModelScope
 import com.mateof.tfmtv.core.userMessage
 import com.mateof.tfmtv.data.api.SystemApi
 import com.mateof.tfmtv.data.prefs.ServerPreferences
+import com.mateof.tfmtv.data.repo.UserSession
+import com.mateof.tfmtv.ui.components.TabChip
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mateof.tfmtv.ui.components.ClickToEdit
 import com.mateof.tfmtv.ui.components.clickToEditColors
 import com.mateof.tfmtv.ui.components.Logo
@@ -53,6 +56,10 @@ import javax.inject.Inject
 
 data class SetupState(
     val baseUrl: String = "",
+    /** Sign in with a name and password (a key of its own) instead of the server API key. */
+    val asUser: Boolean = true,
+    val username: String = "",
+    val password: String = "",
     val apiKey: String = "",
     val testing: Boolean = false,
     val error: String? = null,
@@ -62,23 +69,29 @@ data class SetupState(
 @HiltViewModel
 class SetupViewModel @Inject constructor(
     private val prefs: ServerPreferences,
-    private val system: SystemApi
+    private val system: SystemApi,
+    private val session: UserSession
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(
-        SetupState(baseUrl = prefs.current.baseUrl, apiKey = prefs.current.apiKey)
-    )
+    private val _state = MutableStateFlow(SetupState(baseUrl = prefs.current.baseUrl).withKey(prefs.current.apiKey))
     val state: StateFlow<SetupState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch {
             val config = prefs.awaitLoaded()
-            _state.update { it.copy(baseUrl = config.baseUrl, apiKey = config.apiKey) }
+            _state.update { it.copy(baseUrl = config.baseUrl).withKey(config.apiKey) }
         }
     }
 
+    /** A server API key opens the key form; a user key is never shown (it is renewed by signing in). */
+    private fun SetupState.withKey(key: String): SetupState =
+        if (key.isNotBlank() && !key.startsWith(UserSession.USER_KEY_PREFIX)) copy(asUser = false, apiKey = key) else copy(apiKey = "")
+
     fun setUrl(value: String) = _state.update { it.copy(baseUrl = value, error = null) }
     fun setKey(value: String) = _state.update { it.copy(apiKey = value, error = null) }
+    fun setUsername(value: String) = _state.update { it.copy(username = value, error = null) }
+    fun setPassword(value: String) = _state.update { it.copy(password = value, error = null) }
+    fun setAsUser(value: Boolean) = _state.update { it.copy(asUser = value, error = null) }
 
     fun connect() {
         val url = normalize(_state.value.baseUrl)
@@ -86,14 +99,36 @@ class SetupViewModel @Inject constructor(
             _state.update { it.copy(error = "Introduce la dirección del servidor") }
             return
         }
+        val s = _state.value
+        if (s.asUser && s.password.isBlank()) {
+            _state.update { it.copy(error = "Introduce la contraseña") }
+            return
+        }
         _state.update { it.copy(testing = true, error = null, baseUrl = url) }
         viewModelScope.launch {
-            prefs.save(url, _state.value.apiKey.trim())
+            if (s.asUser) {
+                runCatching { session.signIn(url, s.username, s.password) }
+                    .onSuccess { _state.update { st -> st.copy(testing = false, saved = true, password = "") } }
+                    .onFailure { e -> _state.update { st -> st.copy(testing = false, error = signInError(e)) } }
+                return@launch
+            }
+            prefs.save(url, s.apiKey.trim())
             runCatching { system.info() }
                 .onSuccess { _state.update { s -> s.copy(testing = false, saved = true) } }
                 .onFailure { e ->
                     _state.update { s -> s.copy(testing = false, error = e.userMessage()) }
                 }
+        }
+    }
+
+    private fun signInError(e: Throwable): String {
+        val api = e as? com.mateof.tfmtv.core.ApiException
+        return when {
+            api?.httpStatus == 401 -> "Usuario o contraseña incorrectos"
+            api?.httpStatus == 404 -> "Este servidor no tiene usuarios: entra con la API key"
+            api?.httpStatus == 409 -> "El servidor no tiene contraseña: entra con la API key"
+            api?.httpStatus == 429 -> "Demasiados intentos. Espera un poco"
+            else -> e.userMessage()
         }
     }
 
@@ -154,7 +189,40 @@ fun SetupScreen(onDone: () -> Unit) {
                 )
             }
 
-            ClickToEdit(Modifier.fillMaxWidth()) { fieldModifier, done ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TabChip("Usuario y contraseña", selected = state.asUser, onClick = { vm.setAsUser(true) })
+                TabChip("API key", selected = !state.asUser, onClick = { vm.setAsUser(false) })
+            }
+
+            if (state.asUser) {
+                ClickToEdit(Modifier.fillMaxWidth()) { fieldModifier, _ ->
+                    OutlinedTextField(
+                        value = state.username,
+                        onValueChange = vm::setUsername,
+                        label = { androidx.compose.material3.Text("Usuario (vacío o admin: el administrador)") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                        colors = clickToEditColors(),
+                        modifier = fieldModifier.fillMaxWidth()
+                    )
+                }
+                ClickToEdit(Modifier.fillMaxWidth()) { fieldModifier, done ->
+                    OutlinedTextField(
+                        value = state.password,
+                        onValueChange = vm::setPassword,
+                        label = { androidx.compose.material3.Text("Contraseña") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { done() }),
+                        colors = clickToEditColors(),
+                        modifier = fieldModifier.fillMaxWidth()
+                    )
+                }
+            } else ClickToEdit(Modifier.fillMaxWidth()) { fieldModifier, done ->
                 OutlinedTextField(
                     value = state.apiKey,
                     onValueChange = vm::setKey,

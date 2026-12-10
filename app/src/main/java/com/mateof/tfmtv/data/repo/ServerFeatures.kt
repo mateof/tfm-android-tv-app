@@ -23,6 +23,8 @@ object Feature {
     const val REFRESH_PROGRESS = "channels.refreshProgress"
     /** Cast, trailers, sagas, missing episodes, people and up next in the library. */
     const val LIBRARY_EXTRAS = "library.extras"
+    /** Users with their own password, progress and permissions. */
+    const val USERS = "users"
 }
 
 /**
