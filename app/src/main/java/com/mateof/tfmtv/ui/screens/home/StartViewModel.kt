@@ -38,6 +38,8 @@ data class StartState(
     val recentMovies: List<LibraryItemDto> = emptyList(),
     val recentSeries: List<LibraryItemDto> = emptyList(),
     val topMovies: List<LibraryItemDto> = emptyList(),
+    /** "Mi lista" and the first lists of the user with titles: (id, name, titles). */
+    val listRows: List<Triple<String, String, List<LibraryItemDto>>> = emptyList(),
     val message: String? = null
 )
 
@@ -71,6 +73,15 @@ class StartViewModel @Inject constructor(
                 val upNext = async {
                     runCatching { if (features.has(Feature.LIBRARY_EXTRAS)) repo.upNext(ROW) else emptyList() }
                 }
+                val lists = async {
+                    runCatching {
+                        if (!features.has(Feature.LIBRARY_LISTS)) emptyList()
+                        else repo.lists().filter { it.count > 0 }.take(MAX_LIST_ROWS).map { l ->
+                            val full = repo.list(if (l.isWatchlist) "watchlist" else l.id)
+                            Triple(l.id, l.title, full.items.orEmpty().take(ROW))
+                        }
+                    }
+                }
 
                 val first = going.await()
                 val recent = movies.await()
@@ -93,6 +104,7 @@ class StartViewModel @Inject constructor(
                             it.watch.episodesWatched > 0 && !it.watch.completed && it.id !in half
                         },
                         nextEpisodes = upNext.await().getOrDefault(emptyList()),
+                        listRows = lists.await().getOrDefault(emptyList()),
                         topMovies = best.await().getOrDefault(emptyList())
                             .filter { !it.watch.completed && !it.watch.inProgress && (it.rating ?: 0.0) > 0 }
                             .take(ROW)
@@ -125,5 +137,6 @@ class StartViewModel @Inject constructor(
 
     private companion object {
         const val ROW = 20
+        private const val MAX_LIST_ROWS = 4
     }
 }

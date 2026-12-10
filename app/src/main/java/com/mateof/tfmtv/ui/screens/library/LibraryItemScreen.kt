@@ -1,5 +1,9 @@
 package com.mateof.tfmtv.ui.screens.library
 
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.BookmarkAdded
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import com.mateof.tfmtv.ui.components.listRowBorder
 import com.mateof.tfmtv.ui.components.listRowColors
 import androidx.compose.animation.animateContentSize
@@ -117,6 +121,7 @@ fun LibraryItemScreen(
     var fileMenu by remember { mutableStateOf<LibraryFileDto?>(null) }
     var seasonMenu by remember { mutableStateOf<LibrarySeasonDto?>(null) }
     var trailerMenu by remember { mutableStateOf<List<VideoDto>?>(null) }
+    var listsMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val openTrailer: (VideoDto) -> Unit = { video ->
         when (Trailers.open(context, video, vm.trailerPlayer)) {
@@ -180,6 +185,8 @@ fun LibraryItemScreen(
                         playFocus = playFocus,
                         onCast = cast,
                         onIdentify = { onIdentify(IdentifyTarget(itemId = item.id, kind = item.kind, query = item.title)) },
+                        onLists = { listsMenu = true },
+                        hasLists = state.lists.isNotEmpty(),
                         onTrailer = {
                             val trailers = Trailers.pick(item.videos)
                             if (trailers.size == 1) openTrailer(trailers.first()) else trailerMenu = trailers
@@ -344,6 +351,18 @@ fun LibraryItemScreen(
             )
         )
     }
+    if (listsMenu) state.item?.let { item ->
+        ActionMenu(
+            title = "Añadir a una lista",
+            subtitle = item.title,
+            onDismiss = { listsMenu = false },
+            actions = state.lists.map { list ->
+                val inside = item.inLists.orEmpty().contains(list.id)
+                MenuAction(if (inside) "Quitar de ${list.title}" else list.title, if (inside) Icons.Outlined.CheckCircle else Icons.Outlined.PlaylistAdd) { vm.toggleList(list) }
+            }
+        )
+    }
+
     trailerMenu?.let { trailers ->
         ActionMenu(
             title = "Tráileres",
@@ -477,6 +496,8 @@ private fun ActionRow(
     playFocus: FocusRequester,
     onCast: (LibraryFileDto, Long) -> Unit,
     onIdentify: () -> Unit,
+    onLists: () -> Unit,
+    hasLists: Boolean,
     onTrailer: () -> Unit
 ) {
     val primary = vm.primaryFile()
@@ -519,6 +540,16 @@ private fun ActionRow(
             label = if (watched) "Marcar como no vista" else "Marcar como vista",
             onClick = vm::toggleWatched
         )
+        // Lists of the user (servers with `library.lists` say where the title is)
+        if (item.inLists != null) {
+            IconPill(
+                if (item.inWatchlist) Icons.Outlined.BookmarkAdded else Icons.Outlined.BookmarkAdd,
+                if (item.inWatchlist) "En Mi lista" else "Mi lista",
+                vm::toggleWatchlist,
+                selected = item.inWatchlist
+            )
+            if (hasLists) IconPill(Icons.Outlined.PlaylistAdd, "Añadir a una lista", onLists)
+        }
         IconPill(Icons.Outlined.Cast, "Enviar a la tele", { primary?.let { (file, start) -> onCast(file, start) } }, enabled = primary != null)
         if (com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin) {
             IconPill(Icons.Outlined.Edit, "Corregir identificación", onIdentify)

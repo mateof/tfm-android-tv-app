@@ -96,6 +96,19 @@ class LibraryRepository @Inject constructor(
         apiCall { api.item(id) }
     }
 
+    suspend fun lists(): List<com.mateof.tfmtv.data.model.LibraryListDto> = withContext(Dispatchers.IO) {
+        apiCall { api.lists() }
+    }
+
+    suspend fun list(id: String): com.mateof.tfmtv.data.model.LibraryListDto = withContext(Dispatchers.IO) {
+        apiCall { api.list(id) }
+    }
+
+    /** Puts a title in a list, or takes it out. */
+    suspend fun setInList(listId: String, itemId: String, inList: Boolean) = withContext(Dispatchers.IO) {
+        com.mateof.tfmtv.core.apiCallNullable { if (inList) api.addToList(listId, itemId) else api.removeFromList(listId, itemId) }
+    }
+
     suspend fun upNext(limit: Int): List<LibraryFileDto> = withContext(Dispatchers.IO) {
         apiCall { api.upNext(limit = limit, includeHidden = hidden) }
     }

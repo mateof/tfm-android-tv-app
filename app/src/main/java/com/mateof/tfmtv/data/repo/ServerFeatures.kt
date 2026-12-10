@@ -25,6 +25,8 @@ object Feature {
     const val LIBRARY_EXTRAS = "library.extras"
     /** Users with their own password, progress and permissions. */
     const val USERS = "users"
+    /** "Mi lista", own lists and smart lists. */
+    const val LIBRARY_LISTS = "library.lists"
 }
 
 /**
