@@ -302,6 +302,11 @@ private fun Rows(
                     }
                 }
             }
+            state.listRows.forEach { (id, title, items) ->
+                posters("list-$id", title, title, items)?.let { row ->
+                    item(key = row.key) { PosterRow(row, rowSpec, urls, firstRow, back, onHero, onMenu, openItem) }
+                }
+            }
             posters("movies", "Películas añadidas", "Película añadida", state.recentMovies)?.let { row ->
                 item(key = row.key) { PosterRow(row, rowSpec, urls, firstRow, back, onHero, onMenu, openItem) }
             }

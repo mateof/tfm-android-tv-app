@@ -234,6 +234,20 @@ interface LibraryApi {
     @GET("api/v1/library/items/{id}")
     suspend fun item(@Path("id") id: String): ApiEnvelope<LibraryItemDetailDto>
 
+    /** The lists of the user, "Mi lista" first (`library.lists`). */
+    @GET("api/v1/library/lists")
+    suspend fun lists(): ApiEnvelope<List<com.mateof.tfmtv.data.model.LibraryListDto>>
+
+    /** One list with its titles; `watchlist` is "Mi lista". */
+    @GET("api/v1/library/lists/{id}")
+    suspend fun list(@Path("id") id: String): ApiEnvelope<com.mateof.tfmtv.data.model.LibraryListDto>
+
+    @PUT("api/v1/library/lists/{id}/items/{itemId}")
+    suspend fun addToList(@Path("id") id: String, @Path("itemId") itemId: String): ApiEnvelope<kotlinx.serialization.json.JsonElement?>
+
+    @DELETE("api/v1/library/lists/{id}/items/{itemId}")
+    suspend fun removeFromList(@Path("id") id: String, @Path("itemId") itemId: String): ApiEnvelope<kotlinx.serialization.json.JsonElement?>
+
     /** The next episode of each series being followed (feature library.extras). */
     @GET("api/v1/library/up-next")
     suspend fun upNext(

@@ -28,7 +28,9 @@ data class LibraryItemState(
     val item: LibraryItemDetailDto? = null,
     val season: Int? = null,
     val busy: Boolean = false,
-    val message: String? = null
+    val message: String? = null,
+    /** The manual lists of the user, to put the title in (`library.lists`). */
+    val lists: List<com.mateof.tfmtv.data.model.LibraryListDto> = emptyList()
 ) {
     val episodes: List<LibraryEpisodeDto>
         get() = item?.seasons?.firstOrNull { it.number == season }?.episodes.orEmpty()
@@ -67,6 +69,10 @@ class LibraryItemViewModel @Inject constructor(
                             ?: detail.nextUp?.season
                             ?: detail.seasons.firstOrNull()?.number
                         s.copy(loading = false, item = detail, season = season)
+                    }
+                    // A server with lists says where the title is
+                    if (detail.inLists != null) runCatching { repo.lists() }.onSuccess { all ->
+                        _state.update { it.copy(lists = all.filter { l -> l.manual && !l.isWatchlist }) }
                     }
                 }
                 .onFailure { e ->
@@ -113,6 +119,31 @@ class LibraryItemViewModel @Inject constructor(
     fun play(file: LibraryFileDto, startMs: Long) {
         viewModelScope.launch {
             _events.send(launcher.resolve(file.file, file.channelId, titleFor(file), startMs))
+        }
+    }
+
+    /** Puts the title in "Mi lista" or takes it out. */
+    fun toggleWatchlist() {
+        val item = _state.value.item ?: return
+        setInList("watchlist", !item.inWatchlist, if (item.inWatchlist) "Quitado de Mi lista" else "Añadido a Mi lista")
+    }
+
+    /** Puts the title in one of the user's lists or takes it out. */
+    fun toggleList(list: com.mateof.tfmtv.data.model.LibraryListDto) {
+        val item = _state.value.item ?: return
+        val inside = item.inLists.orEmpty().contains(list.id)
+        setInList(list.id, !inside, if (inside) "Quitado de ${list.title}" else "Añadido a ${list.title}")
+    }
+
+    private fun setInList(listId: String, inList: Boolean, done: String) {
+        val item = _state.value.item ?: return
+        viewModelScope.launch {
+            runCatching { repo.setInList(listId, item.id, inList) }
+                .onSuccess {
+                    _state.update { it.copy(message = done) }
+                    load(item.id)
+                }
+                .onFailure { e -> _state.update { it.copy(message = e.userMessage()) } }
         }
     }
 

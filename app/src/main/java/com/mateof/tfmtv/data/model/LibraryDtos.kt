@@ -140,6 +140,10 @@ data class LibrarySeasonDto(
 @Serializable
 data class LibraryItemDetailDto(
     val id: String = "",
+    /** It is in "Mi lista" of the user (`library.lists`). */
+    val inWatchlist: Boolean = false,
+    /** The manual lists of the user that have it. */
+    val inLists: List<String>? = null,
     val kind: String = LibraryKind.MOVIE,
     val title: String = "",
     val originalTitle: String? = null,
@@ -375,3 +379,20 @@ data class ItemWatchedRequest(val season: Int? = null)
 
 @Serializable
 data class LibraryScanRequest(val channelId: String? = null, val force: Boolean = false)
+
+/** A list of the user: "Mi lista" (`isWatchlist`), its own, or a smart one (`library.lists`). */
+@kotlinx.serialization.Serializable
+data class LibraryListDto(
+    val id: String = "",
+    val name: String = "",
+    /** `manual` or `smart`. */
+    val kind: String = "manual",
+    val isWatchlist: Boolean = false,
+    val count: Int = 0,
+    val posters: List<String> = emptyList(),
+    /** Only in the list endpoint. */
+    val items: List<LibraryItemDto>? = null
+) {
+    val title: String get() = if (isWatchlist) "Mi lista" else name
+    val manual: Boolean get() = kind == "manual"
+}
