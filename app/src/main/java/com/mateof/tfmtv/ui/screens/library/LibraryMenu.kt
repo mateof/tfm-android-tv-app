@@ -35,6 +35,8 @@ fun LibraryMenu(
     onItemWatched: ((LibraryItemDto, Boolean) -> Unit)? = null,
     onForget: ((LibraryFileDto) -> Unit)? = null
 ) {
+    // Correcting the identification is the administrator's
+    val onIdentify = onIdentify.takeIf { com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin }
     when (target) {
         is LibraryMenuTarget.File -> {
             val file = target.file

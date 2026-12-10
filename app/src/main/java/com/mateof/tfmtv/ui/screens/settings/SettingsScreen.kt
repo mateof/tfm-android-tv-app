@@ -1,5 +1,6 @@
 package com.mateof.tfmtv.ui.screens.settings
 
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import com.mateof.tfmtv.ui.components.listRowBorder
 import com.mateof.tfmtv.ui.components.listRowColors
 import androidx.compose.foundation.background
@@ -111,8 +112,21 @@ class SettingsViewModel @Inject constructor(
     private val prefs: ServerPreferences,
     private val players: VideoPlayers,
     private val updater: AppUpdater,
-    features: ServerFeatures
+    features: ServerFeatures,
+    private val session: com.mateof.tfmtv.data.repo.UserSession
 ) : ViewModel() {
+
+    /** Signed in with a name and password: the app has a key of its own to give back. */
+    val signedInAsUser: Boolean get() = session.signedInAsUser
+
+    /** Signs this app out (its key is revoked) and goes back to the server setup. */
+    fun signOut(then: () -> Unit) {
+        viewModelScope.launch {
+            session.signOut()
+            then()
+        }
+    }
+
 
     private val _state = MutableStateFlow(
         SettingsState(
@@ -238,14 +252,17 @@ fun SettingsContent(onReconfigure: () -> Unit) {
             item {
                 when (category) {
                     Category.SERVER -> Section("Servidor") {
+                        val user = com.mateof.tfmtv.ui.LocalSessionUser.current
                         Info("Dirección", state.baseUrl.ifBlank { "sin configurar" })
+                        Info("Usuario", if (user.isAdmin) "Administrador" else user.name)
                         Info(
                             "Versión",
                             state.serverVersion?.let { "$it · ${state.features} funciones opcionales" }
                                 ?: "Servidor antiguo: sin búsqueda global, miniaturas ni mensajes sin indexar"
                         )
-                        Row(Modifier.padding(top = 6.dp)) {
+                        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PillButton("Cambiar servidor", Icons.Outlined.Dns, onReconfigure, primary = true)
+                            if (vm.signedInAsUser) PillButton("Cerrar sesión", Icons.AutoMirrored.Outlined.Logout, { vm.signOut(onReconfigure) })
                         }
                     }
 

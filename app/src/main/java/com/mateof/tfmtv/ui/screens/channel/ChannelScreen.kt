@@ -86,6 +86,7 @@ fun ChannelScreen(
     onOpenCastPanel: () -> Unit,
     onBack: () -> Unit
 ) {
+    val isAdmin = com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin
     val vm: ChannelViewModel = hiltViewModel()
     val castVm: CastViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -160,7 +161,8 @@ fun ChannelScreen(
                         )
                     }
                 }
-                state.details?.let { channel ->
+                // Favourites and looking for new files are the administrator's
+                if (isAdmin) state.details?.let { channel ->
                     IconPill(
                         icon = if (channel.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                         label = if (channel.isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
@@ -168,7 +170,7 @@ fun ChannelScreen(
                         onClick = vm::toggleFavorite
                     )
                 }
-                IconPill(
+                if (isAdmin) IconPill(
                     icon = if (state.rescanning) Icons.Outlined.Close else Icons.Outlined.Sync,
                     label = if (state.rescanning) "Cancelar búsqueda" else "Buscar ficheros nuevos",
                     selected = state.rescanning,

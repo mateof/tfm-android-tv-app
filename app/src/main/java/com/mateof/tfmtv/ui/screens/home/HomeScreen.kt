@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mateof.tfmtv.data.model.ChannelDto
+import com.mateof.tfmtv.data.repo.SessionUser
+import com.mateof.tfmtv.ui.LocalSessionUser
 import com.mateof.tfmtv.media.PlayEvent
 import com.mateof.tfmtv.ui.cast.CastPanelViewModel
 import com.mateof.tfmtv.ui.components.ActionMenu
@@ -92,6 +94,11 @@ fun HomeScreen(
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    val user = LocalSessionUser.current
+    val sections = remember(user) { HomeSection.entries.filter { user.allows(it) } }
+    val home = sections.first()
+    // A section this user may not open (or the start, without a library) goes to the first one it has
+    LaunchedEffect(sections) { if (state.section !in sections) vm.select(home) }
     val castVm: CastPanelViewModel = hiltViewModel()
     val casting by castVm.session.collectAsStateWithLifecycle()
 
@@ -119,14 +126,14 @@ fun HomeScreen(
 
     // BACK: out of the folder, then to the rail, then to the start, then out of the app.
     val inFolder = state.section == HomeSection.FOLDERS && state.openFolderId != null
-    BackHandler(enabled = inFolder || contentFocused || state.section != HomeSection.START) {
+    BackHandler(enabled = inFolder || contentFocused || state.section != home) {
         when {
             inFolder && contentFocused -> {
                 vm.openFolder(null)
                 enter = (enter + 1).coerceAtLeast(1)
             }
             contentFocused -> runCatching { railFocus.requestFocus() }
-            else -> vm.select(HomeSection.START)
+            else -> vm.select(home)
         }
     }
 
@@ -177,11 +184,11 @@ fun HomeScreen(
                 false
             }
         ) {
-            HomeSection.entries.forEach { section ->
+            sections.forEach { section ->
                 if (section == HomeSection.FAVORITES || section == HomeSection.SETTINGS) RailDivider()
                 RailItem(
                     icon = section.icon(),
-                    label = section.label,
+                    label = if (!user.isAdmin && section == HomeSection.ALL) "Canales" else section.label,
                     selected = state.section == section,
                     expanded = railExpanded,
                     onClick = {
@@ -210,9 +217,10 @@ fun HomeScreen(
         ActionMenu(
             title = channel.name.orEmpty(),
             onDismiss = { channelMenu = null },
-            actions = listOf(
+            actions = listOfNotNull(
                 MenuAction("Abrir", Icons.AutoMirrored.Outlined.OpenInNew) { onChannel(channel.id, channel.name.orEmpty()) },
-                MenuAction(
+                // Favourites and hidden channels are the administrator's
+                if (!user.isAdmin) null else MenuAction(
                     if (channel.isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
                     if (channel.isFavorite) Icons.Outlined.StarBorder else Icons.Outlined.Star
                 ) {
@@ -220,7 +228,7 @@ fun HomeScreen(
                     // In Favourites the card goes away, and the focus with it.
                     enter = (enter + 1).coerceAtLeast(1)
                 },
-                MenuAction(
+                if (!user.isAdmin) null else MenuAction(
                     if (channel.isHidden) "Dejar de ocultar" else "Ocultar canal",
                     if (channel.isHidden) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff
                 ) {
@@ -377,6 +385,14 @@ private fun FolderGrid(state: HomeState, focusKey: String?, onOpen: (Long) -> Un
             }
         }
     }
+}
+
+/** The sections a user may open: the library ones if it has the library, the channels if it was given any. */
+private fun SessionUser.allows(section: HomeSection): Boolean = isAdmin || when (section) {
+    HomeSection.START, HomeSection.LIBRARY -> library
+    HomeSection.ALL -> hasChannels
+    HomeSection.SETTINGS -> true
+    else -> false
 }
 
 private fun HomeSection.icon() = when (this) {

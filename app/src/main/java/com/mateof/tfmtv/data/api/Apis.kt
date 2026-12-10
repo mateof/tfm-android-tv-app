@@ -2,6 +2,9 @@ package com.mateof.tfmtv.data.api
 
 import com.mateof.tfmtv.core.ApiEnvelope
 import com.mateof.tfmtv.data.model.ApiFileDto
+import com.mateof.tfmtv.data.model.DeviceSignInRequest
+import com.mateof.tfmtv.data.model.DeviceTokenDto
+import com.mateof.tfmtv.data.model.WebAuthStatusDto
 import com.mateof.tfmtv.data.model.AuthStatusDto
 import com.mateof.tfmtv.data.model.CapabilitiesDto
 import com.mateof.tfmtv.data.model.ChannelDto
@@ -34,6 +37,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -58,6 +62,21 @@ interface SearchApi {
         @Query("scope") scope: String = "channels",
         @Query("limit") limit: Int = 100
     ): ApiEnvelope<GlobalSearchDto>
+}
+
+/** The session of the app: who it is and its own key (`users`). */
+interface WebAuthApi {
+    @GET("api/v1/web-auth/status")
+    suspend fun status(): ApiEnvelope<WebAuthStatusDto>
+
+    /** Signs the app in with a name and password; the key is returned only once. */
+    @Headers("X-Requested-With: tfm")
+    @POST("api/v1/web-auth/devices")
+    suspend fun signIn(@Body body: DeviceSignInRequest): ApiEnvelope<DeviceTokenDto>
+
+    /** Signs this app out (revokes its key). */
+    @DELETE("api/v1/web-auth/devices/current")
+    suspend fun signOut(): ApiEnvelope<kotlinx.serialization.json.JsonElement?>
 }
 
 interface AuthApi {
