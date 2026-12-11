@@ -16,8 +16,8 @@ android {
         // Fire TV sticks of the 2015-2018 generation still run API 22-25.
         minSdk = 23
         targetSdk = 35
-        versionCode = 22
-        versionName = "0.8.1"
+        versionCode = 23
+        versionName = "0.9.0"
     }
 
     signingConfigs {

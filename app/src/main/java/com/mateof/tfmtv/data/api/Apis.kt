@@ -218,6 +218,10 @@ interface LibraryApi {
         @Query("includeHidden") includeHidden: Boolean = false
     ): ApiEnvelope<List<LibraryItemDto>>
 
+    /** The sagas of the library, by name (`library.sagas`). */
+    @GET("api/v1/library/collections")
+    suspend fun sagas(@Query("includeHidden") includeHidden: Boolean = false): ApiEnvelope<List<com.mateof.tfmtv.data.model.SagaDto>>
+
     @GET("api/v1/library/watch/history")
     suspend fun history(
         @Query("limit") limit: Int = 100,

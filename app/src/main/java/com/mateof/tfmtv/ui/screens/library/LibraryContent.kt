@@ -104,6 +104,7 @@ data class IdentifyTarget(
 @Composable
 fun LibraryContent(
     onOpenItem: (String) -> Unit,
+    onOpenCollection: (String) -> Unit,
     onIdentify: (IdentifyTarget) -> Unit,
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit
@@ -139,7 +140,7 @@ fun LibraryContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Identifying files is the administrator's
-                LibraryTab.entries.filter { it != LibraryTab.REVIEW || isAdmin }.forEach { tab ->
+                LibraryTab.entries.filter { (it != LibraryTab.REVIEW || isAdmin) && (it != LibraryTab.SAGAS || state.sagasAvailable) }.forEach { tab ->
                     TabChip(
                         label = tab.label,
                         selected = state.tab == tab,
@@ -229,6 +230,17 @@ fun LibraryContent(
                             onMenu = { item ->
                                 vm.saveFocus(tab, item.id)
                                 menu = LibraryMenuTarget.Item(item)
+                            }
+                        )
+
+                        LibraryTab.SAGAS -> SagaGrid(
+                            sagas = state.sagas.filter { state.search.isBlank() || it.name.contains(state.search.trim(), ignoreCase = true) },
+                            search = state.search,
+                            position = vm.position(tab),
+                            onScroll = { index, offset -> vm.saveScroll(tab, index, offset) },
+                            onOpen = { id ->
+                                vm.saveFocus(tab, id)
+                                onOpenCollection(id)
                             }
                         )
 
@@ -409,6 +421,49 @@ private fun ItemGrid(
                 onLongClick = { onMenu(item) },
                 onFocused = { onFocused(item) },
                 modifier = Modifier.returnFocus(back, item.id)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SagaGrid(
+    sagas: List<com.mateof.tfmtv.data.model.SagaDto>,
+    search: String,
+    position: TabPosition,
+    onScroll: (Int, Int) -> Unit,
+    onOpen: (String) -> Unit
+) {
+    if (sagas.isEmpty()) {
+        EmptyState(
+            if (search.isNotBlank()) "Nada coincide con «$search»."
+            else "Las películas que pertenecen a una saga (como Alien o Shrek) aparecen aquí al identificarlas."
+        )
+        return
+    }
+    val urls = rememberMediaUrls()
+    val gridState = rememberTabGridState(LibraryTab.SAGAS, position, onScroll)
+    val back = rememberFocusReturn(position.key, LibraryTab.SAGAS)
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(116.dp),
+        state = gridState,
+        contentPadding = PaddingValues(start = ContentStart, end = ContentEnd, top = 8.dp, bottom = 40.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        items(sagas, key = { it.id }) { saga ->
+            PosterTile(
+                title = saga.name,
+                subtitle = listOfNotNull("${saga.owned} películas", saga.years).joinToString(" · "),
+                imageUrl = urls.libraryImage(saga.posterUrl, "w342"),
+                progress = null,
+                completed = saga.owned > 0 && saga.watched >= saga.owned,
+                rating = null,
+                placeholder = Icons.Outlined.Movie,
+                onClick = { onOpen(saga.id) },
+                onLongClick = { onOpen(saga.id) },
+                onFocused = {},
+                modifier = Modifier.returnFocus(back, saga.id)
             )
         }
     }

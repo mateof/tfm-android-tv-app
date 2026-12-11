@@ -76,6 +76,10 @@ class LibraryRepository @Inject constructor(
         apiCall { api.items(search = text, includeHidden = hidden, sortBy = "title", pageSize = limit) }
     }
 
+    suspend fun sagas(): List<com.mateof.tfmtv.data.model.SagaDto> = withContext(Dispatchers.IO) {
+        apiCall { api.sagas(includeHidden = hidden) }
+    }
+
     suspend fun history(): List<LibraryFileDto> = withContext(Dispatchers.IO) {
         apiCall { api.history(includeHidden = hidden) }
     }
