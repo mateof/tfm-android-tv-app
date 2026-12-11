@@ -14,6 +14,8 @@ data class WebAuthUserDto(
     val id: String = "",
     val name: String = "",
     val isAdmin: Boolean = true,
+    /** May download files to watch them offline (always the administrator). Null on servers without it. */
+    val canDownload: Boolean? = null,
     /** Null for the administrator, who sees everything. */
     val permissions: UserPermissionsDto? = null
 )
@@ -22,7 +24,10 @@ data class WebAuthUserDto(
 data class UserPermissionsDto(
     val sections: List<String> = emptyList(),
     val channels: List<Long> = emptyList(),
-    val maxAge: Int? = null
+    /** Every channel that is not hidden, also those added later. */
+    val allChannels: Boolean = false,
+    val maxAge: Int? = null,
+    val canDownload: Boolean = false
 )
 
 @Serializable

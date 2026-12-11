@@ -68,6 +68,13 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.mateof.tfmtv.core.Format
+import com.mateof.tfmtv.offline.DownloadRequest
+import com.mateof.tfmtv.offline.DownloadState
+import com.mateof.tfmtv.offline.OfflineFile
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.Pause
 import com.mateof.tfmtv.data.model.CreditRole
 import com.mateof.tfmtv.data.model.LibraryEpisodeDto
 import com.mateof.tfmtv.data.model.LibraryFileDto
@@ -122,6 +129,13 @@ fun LibraryItemScreen(
     var seasonMenu by remember { mutableStateOf<LibrarySeasonDto?>(null) }
     var trailerMenu by remember { mutableStateOf<List<VideoDto>?>(null) }
     var listsMenu by remember { mutableStateOf(false) }
+    var downloadMenu by remember { mutableStateOf(false) }
+    val canDownload = com.mateof.tfmtv.ui.components.rememberCanDownload()
+    val offline = com.mateof.tfmtv.ui.components.rememberOfflineDownloads()
+    val offlineData by offline.data.collectAsStateWithLifecycle()
+    val owner by offline.owner.collectAsStateWithLifecycle()
+    val myDownloads = remember(offlineData, owner) { offline.mine(offlineData, owner) }
+    val downloadOf: (LibraryFileDto) -> OfflineFile? = { f -> myDownloads.firstOrNull { it.channelId == f.channelId && it.fileId == f.fileId } }
     val context = LocalContext.current
     val openTrailer: (VideoDto) -> Unit = { video ->
         when (Trailers.open(context, video, vm.trailerPlayer)) {
@@ -165,6 +179,7 @@ fun LibraryItemScreen(
     val cast: (LibraryFileDto, Long) -> Unit = { file, start ->
         castVm.open(CastTarget(file.file, file.channelId, vm.titleFor(file), start))
     }
+    val itemDownloads = myDownloads.filter { it.itemId == item.id }
 
     Box(Modifier.fillMaxSize()) {
         HeroBackdrop(urls.libraryImage(item.backdropUrl, "w1280"), height = 0.86f, settleMs = 0)
@@ -187,6 +202,12 @@ fun LibraryItemScreen(
                         onIdentify = { onIdentify(IdentifyTarget(itemId = item.id, kind = item.kind, query = item.title)) },
                         onLists = { listsMenu = true },
                         hasLists = state.lists.isNotEmpty(),
+                        download = if (canDownload || itemDownloads.isNotEmpty()) DownloadPill(item, itemDownloads) else null,
+                        onDownload = {
+                            val only = item.files.singleOrNull()
+                            if (!item.isSeries && itemDownloads.isEmpty() && only != null) vm.download(listOf(DownloadRequest(only)))
+                            else downloadMenu = true
+                        },
                         onTrailer = {
                             val trailers = Trailers.pick(item.videos)
                             if (trailers.size == 1) openTrailer(trailers.first()) else trailerMenu = trailers
@@ -236,6 +257,7 @@ fun LibraryItemScreen(
                     val key = "${episode.season}-${episode.number}"
                     EpisodeRow(
                         episode = episode,
+                        download = episode.files.firstNotNullOfOrNull(downloadOf),
                         stillUrl = urls.libraryImage(episode.stillUrl, "w300"),
                         isNext = item.nextUp?.let { it.season == episode.season && it.number == episode.number } == true,
                         onClick = {
@@ -318,6 +340,13 @@ fun LibraryItemScreen(
                     if (start > 0) add(MenuAction("Continuar (${Format.duration(start)})", Icons.Filled.PlayArrow) { vm.play(file, start) })
                     add(MenuAction(if (start > 0) "Ver desde el principio" else "Reproducir", if (start > 0) Icons.Outlined.Replay else Icons.Filled.PlayArrow) { vm.play(file, 0L) })
                     add(watchedAction(episode.completed) { vm.setWatched(file, it) })
+                    val downloaded = episode.files.firstNotNullOfOrNull(downloadOf)
+                    when {
+                        downloaded != null -> add(MenuAction("Borrar la descarga", Icons.Outlined.Delete) { vm.deleteDownload(downloaded.key) })
+                        canDownload -> vm.episodeRequest(episode)?.let { r ->
+                            add(MenuAction("Descargar (${Format.bytes(r.file.size)})", Icons.Outlined.Download) { vm.download(listOf(r)) })
+                        }
+                    }
                     add(MenuAction("Enviar a la tele", Icons.Outlined.Cast) { cast(file, start) })
                     // Several copies of the same episode: the first is the one played by default.
                     episode.files.drop(1).forEach { other ->
@@ -359,6 +388,48 @@ fun LibraryItemScreen(
             actions = state.lists.map { list ->
                 val inside = item.inLists.orEmpty().contains(list.id)
                 MenuAction(if (inside) "Quitar de ${list.title}" else list.title, if (inside) Icons.Outlined.CheckCircle else Icons.Outlined.PlaylistAdd) { vm.toggleList(list) }
+            }
+        )
+    }
+
+    if (downloadMenu) {
+        ActionMenu(
+            title = "Descargar para ver sin conexión",
+            subtitle = item.title,
+            onDismiss = { downloadMenu = false },
+            actions = buildList {
+                if (canDownload) {
+                    if (item.isSeries) {
+                        fun describe(requests: List<DownloadRequest>) =
+                            "${if (requests.size == 1) "1 episodio" else "${requests.size} episodios"} · ${Format.bytes(requests.sumOf { it.file.size })}"
+                        state.season?.let { n ->
+                            val season = vm.seasonRequests(n)
+                            if (season.isNotEmpty()) add(MenuAction("Temporada $n (${describe(season)})", Icons.Outlined.Download) { vm.download(season) })
+                        }
+                        val next = vm.nextRequests(3)
+                        if (next.isNotEmpty()) add(MenuAction("Los siguientes sin ver (${describe(next)})", Icons.Outlined.Download) { vm.download(next) })
+                        val all = vm.seriesRequests()
+                        if (all.isNotEmpty() && item.seasons.count { it.number > 0 } > 1) {
+                            add(MenuAction("Toda la serie (${describe(all)})", Icons.Outlined.Download) { vm.download(all) })
+                        }
+                    } else if (itemDownloads.isEmpty()) {
+                        item.files.forEach { f ->
+                            add(MenuAction("${f.fileName} (${f.sizeText ?: Format.bytes(f.size)})", Icons.Outlined.Download) { vm.download(listOf(DownloadRequest(f))) })
+                        }
+                    }
+                }
+                if (!item.isSeries) itemDownloads.firstOrNull()?.let { d ->
+                    when (d.state) {
+                        DownloadState.QUEUED, DownloadState.DOWNLOADING -> add(MenuAction("Pausar la descarga", Icons.Outlined.Pause) { vm.pauseDownload(d.key) })
+                        DownloadState.PAUSED, DownloadState.FAILED, DownloadState.MISSING -> add(MenuAction("Reanudar la descarga", Icons.Outlined.Download) { vm.resumeDownload(d.key) })
+                    }
+                }
+                if (itemDownloads.isNotEmpty()) {
+                    add(MenuAction(
+                        if (item.isSeries) "Borrar sus descargas (${itemDownloads.size})" else "Borrar la descarga",
+                        Icons.Outlined.Delete
+                    ) { vm.deleteDownloads() })
+                }
             }
         )
     }
@@ -498,6 +569,8 @@ private fun ActionRow(
     onIdentify: () -> Unit,
     onLists: () -> Unit,
     hasLists: Boolean,
+    download: DownloadPill?,
+    onDownload: () -> Unit,
     onTrailer: () -> Unit
 ) {
     val primary = vm.primaryFile()
@@ -550,6 +623,7 @@ private fun ActionRow(
             )
             if (hasLists) IconPill(Icons.Outlined.PlaylistAdd, "Añadir a una lista", onLists)
         }
+        download?.let { d -> IconPill(d.icon, d.label, onDownload, selected = d.done) }
         IconPill(Icons.Outlined.Cast, "Enviar a la tele", { primary?.let { (file, start) -> onCast(file, start) } }, enabled = primary != null)
         if (com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin) {
             IconPill(Icons.Outlined.Edit, "Corregir identificación", onIdentify)
@@ -561,6 +635,7 @@ private fun ActionRow(
 @Composable
 private fun EpisodeRow(
     episode: LibraryEpisodeDto,
+    download: OfflineFile?,
     stillUrl: String?,
     isNext: Boolean,
     onClick: () -> Unit,
@@ -611,6 +686,15 @@ private fun EpisodeRow(
                     episode.airDate?.let { Format.day(it) }?.takeIf { it.isNotBlank() },
                     episode.watch?.takeIf { it.inProgress }?.let { Format.remaining(it.positionMs, it.durationMs) },
                     episode.files.size.takeIf { it > 1 }?.let { "$it copias" },
+                    download?.let { d ->
+                        when (d.state) {
+                            DownloadState.DONE -> "Descargado"
+                            DownloadState.DOWNLOADING -> "Descargando ${(d.progress * 100).toInt()} %"
+                            DownloadState.QUEUED -> "En cola para descargar"
+                            DownloadState.PAUSED -> "Descarga pausada"
+                            else -> "Descarga con error"
+                        }
+                    },
                     if (episode.files.isEmpty()) "Sin fichero" else null
                 ).joinToString(" · ")
                 if (meta.isNotBlank()) {
@@ -659,3 +743,22 @@ private fun VersionRow(file: LibraryFileDto, onClick: () -> Unit, onLongClick: (
 }
 
 private val SIDE = 56.dp
+
+/** What the download button of a title says. */
+private data class DownloadPill(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector, val done: Boolean)
+
+private fun DownloadPill(item: LibraryItemDetailDto, downloads: List<OfflineFile>): DownloadPill {
+    val done = downloads.isNotEmpty() && downloads.all { it.isDone }
+    val going = downloads.firstOrNull { it.state == DownloadState.DOWNLOADING }
+    val label = when {
+        downloads.isEmpty() -> "Descargar"
+        going != null && !item.isSeries -> "Descargando ${(going.progress * 100).toInt()} %"
+        item.isSeries && done -> "${downloads.size} descargados"
+        item.isSeries -> "Descargando ${downloads.count { it.isDone }} de ${downloads.size}"
+        done -> "Descargada"
+        downloads.first().state == DownloadState.QUEUED -> "En cola para descargar"
+        downloads.first().state == DownloadState.PAUSED -> "Descarga pausada"
+        else -> "Descarga con error"
+    }
+    return DownloadPill(label, if (done) Icons.Outlined.DownloadDone else Icons.Outlined.Download, done)
+}

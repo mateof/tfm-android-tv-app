@@ -5,6 +5,7 @@ import com.mateof.tfmtv.core.apiCallNullable
 import com.mateof.tfmtv.data.api.LibraryApi
 import com.mateof.tfmtv.data.model.WatchStateDto
 import com.mateof.tfmtv.data.model.WatchUpdateRequest
+import com.mateof.tfmtv.offline.OfflineDownloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -16,7 +17,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class WatchRepository @Inject constructor(
-    private val api: LibraryApi
+    private val api: LibraryApi,
+    private val offline: OfflineDownloads
 ) {
     suspend fun get(channelId: Long, fileId: String): WatchStateDto? = withContext(Dispatchers.IO) {
         if (fileId.isBlank()) return@withContext null
@@ -27,7 +29,8 @@ class WatchRepository @Inject constructor(
 
     /** Position to start from, or 0 when the file was finished or barely started. */
     suspend fun resumePosition(channelId: Long, fileId: String): Long {
-        val state = get(channelId, fileId) ?: return 0
+        // Without the server, a downloaded file resumes where it was left on this device.
+        val state = get(channelId, fileId) ?: return offline.localPosition(channelId, fileId)?.takeIf { it > RESUME_MIN_MS } ?: 0
         return if (!state.completed && state.positionMs > RESUME_MIN_MS) state.positionMs else 0
     }
 
@@ -36,12 +39,18 @@ class WatchRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             // An attachment that is not indexed has no progress to keep.
             if (fileId.isBlank()) return@withContext true
-            runCatching {
+            offline.recordProgress(channelId, fileId, positionMs, durationMs, completed)
+            val sent = runCatching {
                 apiCallNullable {
                     api.updateWatch(channelId, fileId, WatchUpdateRequest(positionMs, durationMs, completed))
                 }
             }.onFailure { Log.w(TAG, "Could not save progress of $channelId/$fileId: ${it.message}") }
-                .isSuccess
+            // A downloaded file watched offline: the server gets it once it can be reached.
+            if (sent.exceptionOrNull() is java.io.IOException && offline.entry(channelId, fileId) != null) {
+                offline.queueProgress(channelId, fileId, positionMs, durationMs, completed)
+                return@withContext true
+            }
+            sent.isSuccess
         }
 
     /** These two are asked for by the user, so they do throw. */

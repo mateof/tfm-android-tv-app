@@ -1,6 +1,7 @@
 package com.mateof.tfmtv.data.repo
 
 import com.mateof.tfmtv.data.prefs.ServerPreferences
+import com.mateof.tfmtv.offline.OfflineStore
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -10,7 +11,10 @@ import javax.inject.Singleton
  * (media players, MediaMetadataRetriever, image loaders).
  */
 @Singleton
-class MediaUrls @Inject constructor(private val prefs: ServerPreferences) {
+class MediaUrls @Inject constructor(
+    private val prefs: ServerPreferences,
+    private val offline: OfflineStore
+) {
 
     /**
      * Rebuilds the URL on the server the user configured. The API returns
@@ -51,6 +55,8 @@ class MediaUrls @Inject constructor(private val prefs: ServerPreferences) {
 
     /** A library image in another of the sizes the server resizes to (`w92`…`w1280`). */
     fun libraryImage(url: String?, size: String): String? {
+        // A downloaded title has its pictures on the device: they show offline too.
+        url?.let { offline.localImage(it) }?.let { return it }
         val abs = absolute(url) ?: return null
         if (!abs.contains("/api/v1/library/images/")) return abs
         return abs.substringBefore('?') + "?size=" + size

@@ -17,6 +17,8 @@ import dagger.hilt.components.SingletonComponent
 interface MediaUrlsEntryPoint {
     fun mediaUrls(): MediaUrls
     fun preferences(): ServerPreferences
+    fun offlineDownloads(): com.mateof.tfmtv.offline.OfflineDownloads
+    fun serverFeatures(): com.mateof.tfmtv.data.repo.ServerFeatures
 }
 
 @Composable
@@ -40,4 +42,25 @@ fun rememberMediaUrls(): MediaUrls {
     return remember(context) {
         EntryPointAccessors.fromApplication(context, MediaUrlsEntryPoint::class.java).mediaUrls()
     }
+}
+
+@Composable
+fun rememberOfflineDownloads(): com.mateof.tfmtv.offline.OfflineDownloads {
+    val context = LocalContext.current.applicationContext
+    return remember(context) {
+        EntryPointAccessors.fromApplication(context, MediaUrlsEntryPoint::class.java).offlineDownloads()
+    }
+}
+
+/** This user may keep titles on the device, and the server supports it (`library.offline`). */
+@Composable
+fun rememberCanDownload(): Boolean {
+    val context = LocalContext.current.applicationContext
+    val features = remember(context) {
+        EntryPointAccessors.fromApplication(context, MediaUrlsEntryPoint::class.java).serverFeatures()
+    }
+    val capabilities by features.capabilities.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(features) { features.load() }
+    val user = com.mateof.tfmtv.ui.LocalSessionUser.current
+    return user.canDownload && com.mateof.tfmtv.data.repo.Feature.LIBRARY_OFFLINE in capabilities.features
 }

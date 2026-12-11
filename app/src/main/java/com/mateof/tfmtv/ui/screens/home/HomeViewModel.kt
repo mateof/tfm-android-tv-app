@@ -26,6 +26,7 @@ enum class HomeSection(val label: String) {
     SHARED("Compartidos"),
     FOLDERS("Carpetas"),
     ALL("Todos"),
+    DOWNLOADS("Descargas"),
     SETTINGS("Ajustes")
 }
 

@@ -18,22 +18,33 @@ import javax.inject.Singleton
 
 /** What the person using the app may see. The administrator (or a server without users) sees everything. */
 data class SessionUser(
+    /** `default` for the administrator. */
+    val id: String = ADMIN_ID,
     val name: String = "",
     val isAdmin: Boolean = true,
     val library: Boolean = true,
-    val channels: Set<Long> = emptySet()
+    val channels: Set<Long> = emptySet(),
+    /** Every channel that is not hidden (the server filters the list). */
+    val allChannels: Boolean = false,
+    /** May keep movies and episodes on this device to watch offline. */
+    val canDownload: Boolean = true
 ) {
     /** Channels it may browse: all of them for the administrator. */
-    val hasChannels: Boolean get() = isAdmin || channels.isNotEmpty()
+    val hasChannels: Boolean get() = isAdmin || allChannels || channels.isNotEmpty()
 
     companion object {
+        const val ADMIN_ID = "default"
+
         fun of(user: WebAuthUserDto?): SessionUser =
             if (user == null || user.isAdmin) SessionUser(name = user?.name.orEmpty())
             else SessionUser(
+                id = user.id.ifBlank { user.name },
                 name = user.name,
                 isAdmin = false,
                 library = user.permissions?.sections?.contains("library") == true,
-                channels = user.permissions?.channels.orEmpty().toSet()
+                channels = user.permissions?.channels.orEmpty().toSet(),
+                allChannels = user.permissions?.allChannels == true,
+                canDownload = user.canDownload ?: user.permissions?.canDownload ?: false
             )
     }
 }
@@ -46,7 +57,8 @@ data class SessionUser(
 @Singleton
 class UserSession @Inject constructor(
     private val api: WebAuthApi,
-    private val prefs: ServerPreferences
+    private val prefs: ServerPreferences,
+    private val offline: com.mateof.tfmtv.offline.OfflineDownloads
 ) {
     private val _user = MutableStateFlow(SessionUser())
     val user: StateFlow<SessionUser> = _user.asStateFlow()
@@ -59,6 +71,8 @@ class UserSession @Inject constructor(
         runCatching { apiCall { api.status() } }
             .onSuccess { _user.value = SessionUser.of(it.user) }
             .onFailure { e -> if (e is ApiException && e.httpStatus == 404) _user.value = SessionUser() }
+        // Its downloads are the ones shown, and what was watched offline goes to the server.
+        offline.onConnected(_user.value)
     }
 
     /** Signs in with a name and password and keeps the key the server gives this device. */
@@ -70,6 +84,7 @@ class UserSession @Inject constructor(
         }
         prefs.save(baseUrl, token.token)
         _user.value = SessionUser.of(token.user)
+        offline.onConnected(_user.value)
     }
 
     /** Revokes the key of this device (best effort) and forgets it. */
@@ -77,6 +92,7 @@ class UserSession @Inject constructor(
         if (signedInAsUser) runCatching { apiCallNullable { api.signOut() } }
         prefs.save(prefs.current.baseUrl, "")
         _user.value = SessionUser()
+        offline.onSignedOut()
     }
 
     companion object {

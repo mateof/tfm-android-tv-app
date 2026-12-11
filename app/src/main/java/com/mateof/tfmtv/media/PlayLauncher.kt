@@ -3,6 +3,7 @@ package com.mateof.tfmtv.media
 import com.mateof.tfmtv.data.model.ApiFileDto
 import com.mateof.tfmtv.data.repo.MediaUrls
 import com.mateof.tfmtv.data.repo.WatchRepository
+import com.mateof.tfmtv.offline.OfflineDownloads
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -31,7 +32,8 @@ sealed interface PlayEvent {
 class PlayLauncher @Inject constructor(
     private val mediaUrls: MediaUrls,
     private val players: VideoPlayers,
-    private val watch: WatchRepository
+    private val watch: WatchRepository,
+    private val offline: OfflineDownloads
 ) {
     /**
      * @param startMs explicit start position; null asks the server for the
@@ -40,11 +42,14 @@ class PlayLauncher @Inject constructor(
     suspend fun resolve(file: ApiFileDto, channelId: Long, title: String, startMs: Long?): PlayEvent {
         val url = internalUrl(file)
             ?: return PlayEvent.Failed("Este vídeo no tiene URL de reproducción")
-        if (players.launchExternal(url, title)) return PlayEvent.Handed
+        // A downloaded copy always plays inside: other apps cannot read the folder of this one.
+        val local = offline.localFile(file.id) != null
+        if (!local && players.launchExternal(url, title)) return PlayEvent.Handed
         val start = startMs ?: watch.resumePosition(channelId, file.id)
         return PlayEvent.Internal(url, title, channelId, file.id, start)
     }
 
     /** The URL of a file for the built-in player, whatever the player setting says. */
-    fun internalUrl(file: ApiFileDto): String? = mediaUrls.withKey(file.streamUrl ?: file.downloadUrl)
+    fun internalUrl(file: ApiFileDto): String? =
+        offline.localFile(file.id)?.toURI()?.toString() ?: mediaUrls.withKey(file.streamUrl ?: file.downloadUrl)
 }

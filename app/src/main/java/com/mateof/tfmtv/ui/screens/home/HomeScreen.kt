@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Cast
+import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.People
@@ -96,7 +97,15 @@ fun HomeScreen(
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val user = LocalSessionUser.current
-    val sections = remember(user) { HomeSection.entries.filter { user.allows(it) } }
+    val canDownload = com.mateof.tfmtv.ui.components.rememberCanDownload()
+    val offline = com.mateof.tfmtv.ui.components.rememberOfflineDownloads()
+    val offlineData by offline.data.collectAsStateWithLifecycle()
+    val owner by offline.owner.collectAsStateWithLifecycle()
+    // Downloads: for whoever may download, and for whoever still has something downloaded.
+    val hasDownloads = remember(offlineData, owner) { offline.mine(offlineData, owner).isNotEmpty() }
+    val sections = remember(user, canDownload, hasDownloads) {
+        HomeSection.entries.filter { user.allows(it) && (it != HomeSection.DOWNLOADS || canDownload || hasDownloads) }
+    }
     val home = sections.first()
     // A section this user may not open (or the start, without a library) goes to the first one it has
     LaunchedEffect(sections) { if (state.section !in sections) vm.select(home) }
@@ -288,6 +297,11 @@ private fun Section(
 
         HomeSection.SETTINGS -> SettingsContent(onReconfigure = onReconfigure)
 
+        HomeSection.DOWNLOADS -> com.mateof.tfmtv.ui.screens.downloads.DownloadsContent(
+            onPlayInternal = onPlayInternal,
+            onOpenItem = onLibraryItem
+        )
+
         else -> when {
             state.loading -> SkeletonGrid(columns = 3, ratio = 3.1f, modifier = Modifier.padding(top = 70.dp), rows = 4)
             state.error != null -> ErrorState(state.error, onRetry = vm::load)
@@ -395,7 +409,7 @@ private fun FolderGrid(state: HomeState, focusKey: String?, onOpen: (Long) -> Un
 private fun SessionUser.allows(section: HomeSection): Boolean = isAdmin || when (section) {
     HomeSection.START, HomeSection.LIBRARY -> library
     HomeSection.ALL -> hasChannels
-    HomeSection.SETTINGS -> true
+    HomeSection.SETTINGS, HomeSection.DOWNLOADS -> true
     else -> false
 }
 
@@ -408,5 +422,6 @@ private fun HomeSection.icon() = when (this) {
     HomeSection.SHARED -> Icons.Outlined.People
     HomeSection.FOLDERS -> Icons.Outlined.Folder
     HomeSection.ALL -> Icons.Outlined.Apps
+    HomeSection.DOWNLOADS -> Icons.Outlined.DownloadForOffline
     HomeSection.SETTINGS -> Icons.Outlined.Settings
 }

@@ -44,6 +44,8 @@ object Routes {
     const val LIBRARY_PERSON = "library/person/{id}"
     const val LIBRARY_COLLECTION = "library/collection/{id}"
     const val CAST = "cast"
+    /** The downloads on their own: the way in when the server cannot be reached. */
+    const val DOWNLOADS = "downloads"
     const val TRAILER = "trailer/{key}?title={title}"
     const val LIBRARY_IDENTIFY =
         "library/identify?channelId={channelId}&fileId={fileId}&itemId={itemId}&kind={kind}&q={q}&season={season}&episode={episode}"
@@ -99,7 +101,15 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
         composable(Routes.GATE) {
             GateScreen(
                 onSetup = { nav.navigate(Routes.SETUP) { popUpTo(Routes.GATE) { inclusive = true } } },
-                onReady = { nav.navigate(Routes.HOME) { popUpTo(Routes.GATE) { inclusive = true } } }
+                onReady = { nav.navigate(Routes.HOME) { popUpTo(Routes.GATE) { inclusive = true } } },
+                onDownloads = { nav.navigate(Routes.DOWNLOADS) }
+            )
+        }
+
+        composable(Routes.DOWNLOADS) {
+            com.mateof.tfmtv.ui.screens.downloads.DownloadsContent(
+                onPlayInternal = play,
+                onOpenItem = { nav.navigate(Routes.libraryItem(it)) }
             )
         }
 
