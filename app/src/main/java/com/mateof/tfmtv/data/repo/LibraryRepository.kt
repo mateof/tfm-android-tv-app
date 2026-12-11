@@ -76,6 +76,10 @@ class LibraryRepository @Inject constructor(
         apiCall { api.items(search = text, includeHidden = hidden, sortBy = "title", pageSize = limit) }
     }
 
+    suspend fun sagas(): List<com.mateof.tfmtv.data.model.SagaDto> = withContext(Dispatchers.IO) {
+        apiCall { api.sagas(includeHidden = hidden) }
+    }
+
     suspend fun history(): List<LibraryFileDto> = withContext(Dispatchers.IO) {
         apiCall { api.history(includeHidden = hidden) }
     }
@@ -121,8 +125,13 @@ class LibraryRepository @Inject constructor(
         apiCall { api.collection(id, includeHidden = hidden) }
     }
 
+    /**
+     * What was left half-watched, most recent first: one entry per title (the
+     * last episode of a series, not every one with some progress).
+     */
     suspend fun continueWatching(): List<LibraryFileDto> = withContext(Dispatchers.IO) {
         apiCall { api.continueWatching(includeHidden = hidden) }
+            .distinctBy { it.itemId ?: "${it.channelId}:${it.fileId}" }
     }
 
     suspend fun files(status: String): List<LibraryFileDto> = withContext(Dispatchers.IO) {

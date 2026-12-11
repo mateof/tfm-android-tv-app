@@ -31,6 +31,7 @@ enum class LibraryTab(val label: String) {
     CONTINUE("Continuar"),
     MOVIES("Películas"),
     SERIES("Series"),
+    SAGAS("Sagas"),
     HISTORY("Vistos"),
     REVIEW("Revisar")
 }
@@ -47,6 +48,9 @@ data class LibraryState(
     val series: List<LibraryItemDto> = emptyList(),
     val reviewFiles: List<LibraryFileDto> = emptyList(),
     val historyFiles: List<LibraryFileDto> = emptyList(),
+    val sagas: List<com.mateof.tfmtv.data.model.SagaDto> = emptyList(),
+    /** The server has sagas (`library.sagas`). */
+    val sagasAvailable: Boolean = false,
     val loaded: Set<LibraryTab> = emptySet(),
     val movieFilters: ItemFilters = ItemFilters(),
     val seriesFilters: ItemFilters = ItemFilters(),
@@ -218,7 +222,8 @@ class LibraryViewModel @Inject constructor(
     private val repo: LibraryRepository,
     private val actions: LibraryActions,
     private val launcher: PlayLauncher,
-    private val prefs: ServerPreferences
+    private val prefs: ServerPreferences,
+    private val features: com.mateof.tfmtv.data.repo.ServerFeatures
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(LibraryState())
@@ -233,6 +238,10 @@ class LibraryViewModel @Inject constructor(
     private val positions = mutableMapOf<LibraryTab, TabPosition>()
 
     init {
+        viewModelScope.launch {
+            val sagas = features.has(com.mateof.tfmtv.data.repo.Feature.LIBRARY_SAGAS)
+            _state.update { it.copy(sagasAvailable = sagas) }
+        }
         // The chosen order is remembered between sessions; filters are not.
         viewModelScope.launch {
             val movies = savedSort(LibraryKind.MOVIE)
@@ -309,6 +318,10 @@ class LibraryViewModel @Inject constructor(
                     LibraryTab.SERIES -> {
                         val list = repo.items(LibraryKind.SERIES)
                         _state.update { it.copy(series = list) }
+                    }
+                    LibraryTab.SAGAS -> {
+                        val list = repo.sagas()
+                        _state.update { it.copy(sagas = list) }
                     }
                     LibraryTab.HISTORY -> {
                         val list = repo.history()

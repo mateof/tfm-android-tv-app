@@ -396,3 +396,19 @@ data class LibraryListDto(
     val title: String get() = if (isWatchlist) "Mi lista" else name
     val manual: Boolean get() = kind == "manual"
 }
+
+/** A saga of the library: a TMDB collection with movies in it (`library.sagas`). */
+@kotlinx.serialization.Serializable
+data class SagaDto(
+    val id: String = "",
+    val name: String = "",
+    val posterUrl: String? = null,
+    val owned: Int = 0,
+    val watched: Int = 0,
+    val firstYear: Int? = null,
+    val lastYear: Int? = null
+) {
+    val years: String?
+        get() = firstYear?.let { first -> if (lastYear != null && lastYear != first) "$first–$lastYear" else "$first" }
+}
+

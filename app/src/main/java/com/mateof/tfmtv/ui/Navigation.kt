@@ -114,6 +114,7 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
                 onChannel = { id, name -> nav.navigate(Routes.channel(id, name)) },
                 onReconfigure = { nav.navigate(Routes.SETUP) },
                 onLibraryItem = { nav.navigate(Routes.libraryItem(it)) },
+                onLibraryCollection = { nav.navigate(Routes.libraryCollection(it)) },
                 onIdentify = identify,
                 onPlayInternal = play,
                 onOpenCastPanel = openCast

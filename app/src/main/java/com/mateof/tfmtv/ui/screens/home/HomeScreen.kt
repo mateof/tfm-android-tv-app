@@ -88,6 +88,7 @@ fun HomeScreen(
     onChannel: (Long, String) -> Unit,
     onReconfigure: () -> Unit,
     onLibraryItem: (String) -> Unit,
+    onLibraryCollection: (String) -> Unit,
     onIdentify: (IdentifyTarget) -> Unit,
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit
@@ -166,6 +167,7 @@ fun HomeScreen(
                         onChannelMenu = { channelMenu = it },
                         onReconfigure = onReconfigure,
                         onLibraryItem = onLibraryItem,
+                        onLibraryCollection = onLibraryCollection,
                         onIdentify = onIdentify,
                         onPlayInternal = onPlayInternal,
                         onOpenCastPanel = onOpenCastPanel,
@@ -249,6 +251,7 @@ private fun Section(
     onChannelMenu: (ChannelDto) -> Unit,
     onReconfigure: () -> Unit,
     onLibraryItem: (String) -> Unit,
+    onLibraryCollection: (String) -> Unit,
     onIdentify: (IdentifyTarget) -> Unit,
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit,
@@ -277,6 +280,7 @@ private fun Section(
 
         HomeSection.LIBRARY -> LibraryContent(
             onOpenItem = onLibraryItem,
+            onOpenCollection = onLibraryCollection,
             onIdentify = onIdentify,
             onPlayInternal = onPlayInternal,
             onOpenCastPanel = onOpenCastPanel
