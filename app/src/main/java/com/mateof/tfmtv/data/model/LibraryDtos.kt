@@ -355,7 +355,9 @@ data class LibraryStatsDto(
 data class WatchUpdateRequest(
     val positionMs: Long,
     val durationMs: Long,
-    val completed: Boolean? = null
+    val completed: Boolean? = null,
+    /** When it was played, for progress saved offline and sent later (ISO 8601, UTC). */
+    val playedAt: String? = null
 )
 
 @Serializable

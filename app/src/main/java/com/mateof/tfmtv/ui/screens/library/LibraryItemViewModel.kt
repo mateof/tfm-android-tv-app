@@ -41,7 +41,9 @@ class LibraryItemViewModel @Inject constructor(
     private val repo: LibraryRepository,
     private val actions: LibraryActions,
     private val launcher: PlayLauncher,
-    private val prefs: ServerPreferences
+    private val prefs: ServerPreferences,
+    private val offline: com.mateof.tfmtv.offline.OfflineDownloads,
+    private val session: com.mateof.tfmtv.data.repo.UserSession
 ) : ViewModel() {
 
     /** Where trailers play, from the settings. */
@@ -76,10 +78,20 @@ class LibraryItemViewModel @Inject constructor(
                     }
                 }
                 .onFailure { e ->
+                    // Without the server, the page saved with its downloads.
+                    val saved = if (_state.value.item == null) offline.title(id) else null
                     _state.update {
-                        // With the item on screen a failed reload is only a notice.
-                        if (it.item == null) it.copy(loading = false, error = e.userMessage())
-                        else it.copy(loading = false, message = e.userMessage())
+                        when {
+                            saved != null -> it.copy(
+                                loading = false,
+                                item = saved,
+                                season = it.season ?: saved.nextUp?.season ?: saved.seasons.firstOrNull()?.number,
+                                message = "Sin conexión: solo se puede ver lo descargado"
+                            )
+                            // With the item on screen a failed reload is only a notice.
+                            it.item == null -> it.copy(loading = false, error = e.userMessage())
+                            else -> it.copy(loading = false, message = e.userMessage())
+                        }
                     }
                 }
         }
@@ -195,6 +207,56 @@ class LibraryItemViewModel @Inject constructor(
                 .onFailure { e -> _state.update { it.copy(busy = false, message = "No se pudo: ${e.userMessage()}") } }
         }
     }
+
+    // ----- downloads -----
+
+    /** The copy of an episode that is downloaded: the lightest one. */
+    private fun lightest(files: List<LibraryFileDto>): LibraryFileDto? = files.minByOrNull { if (it.size > 0) it.size else Long.MAX_VALUE }
+
+    fun episodeRequest(episode: LibraryEpisodeDto): com.mateof.tfmtv.offline.DownloadRequest? =
+        lightest(episode.files)?.let { com.mateof.tfmtv.offline.DownloadRequest(it, episode.season, episode.number, episode.title) }
+
+    fun seasonRequests(number: Int): List<com.mateof.tfmtv.offline.DownloadRequest> =
+        _state.value.item?.seasons?.firstOrNull { it.number == number }?.episodes.orEmpty().mapNotNull(::episodeRequest)
+
+    fun seriesRequests(): List<com.mateof.tfmtv.offline.DownloadRequest> =
+        _state.value.item?.seasons.orEmpty().filter { it.number > 0 }.flatMap { s -> s.episodes.mapNotNull(::episodeRequest) }
+
+    /** The next [count] episodes not watched yet, from the one to watch next. */
+    fun nextRequests(count: Int): List<com.mateof.tfmtv.offline.DownloadRequest> {
+        val item = _state.value.item ?: return emptyList()
+        val episodes = item.seasons.filter { it.number > 0 }.sortedBy { it.number }.flatMap { s -> s.episodes.sortedBy { it.number } }
+        val from = item.nextUp?.let { n -> episodes.indexOfFirst { it.season == n.season && it.number == n.number } }?.takeIf { it >= 0 }
+            ?: episodes.indexOfFirst { !it.completed }.takeIf { it >= 0 } ?: return emptyList()
+        return episodes.drop(from).filter { !it.completed }.take(count).mapNotNull(::episodeRequest)
+    }
+
+    fun download(requests: List<com.mateof.tfmtv.offline.DownloadRequest>) {
+        val item = _state.value.item ?: return
+        if (requests.isEmpty()) {
+            say("No hay nada que descargar")
+            return
+        }
+        viewModelScope.launch { say(offline.download(item, requests, session.user.value)) }
+    }
+
+    fun deleteDownload(key: String) {
+        viewModelScope.launch {
+            offline.delete(key)
+            say("Descarga borrada")
+        }
+    }
+
+    fun deleteDownloads() {
+        val item = _state.value.item ?: return
+        viewModelScope.launch {
+            offline.deleteTitle(item.id)
+            say("Descargas borradas")
+        }
+    }
+
+    fun pauseDownload(key: String) = viewModelScope.launch { offline.pause(key) }
+    fun resumeDownload(key: String) = viewModelScope.launch { offline.resume(key) }
 
     fun say(text: String) = _state.update { it.copy(message = text) }
     fun messageShown() = _state.update { it.copy(message = null) }

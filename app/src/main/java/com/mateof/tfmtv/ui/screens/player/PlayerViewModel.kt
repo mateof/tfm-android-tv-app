@@ -89,7 +89,8 @@ class PlayerViewModel @Inject constructor(
     private val library: LibraryRepository,
     private val launcher: PlayLauncher,
     private val players: VideoPlayers,
-    private val mediaUrls: MediaUrls
+    private val mediaUrls: MediaUrls,
+    private val offline: com.mateof.tfmtv.offline.OfflineDownloads
 ) : ViewModel() {
 
     val player: ExoPlayer
@@ -236,11 +237,14 @@ class PlayerViewModel @Inject constructor(
         val id = fileId
         viewModelScope.launch {
             // Not a library file, or no library at all: there is simply no next one.
-            val found = runCatching {
+            val online = runCatching {
                 val file = library.file(channel, id) ?: return@launch
                 val item = file.itemId?.let { library.item(it) } ?: return@launch
                 file to item
-            }.getOrNull() ?: return@launch
+            }.getOrNull()
+            // Without the server, the page saved with the download: only what is downloaded comes next.
+            val offlineOnly = online == null
+            val found = online ?: offlineEpisode(channel, id) ?: return@launch
             if (channel != channelId || id != fileId) return@launch
             val (file, item) = found
             if (!item.isSeries) {
@@ -253,7 +257,10 @@ class PlayerViewModel @Inject constructor(
             val current = episodes[here]
             // Specials are season 0: they are never the continuation of anything, nor the other way round.
             fun neighbour(range: Iterable<Int>) = range.map { episodes[it] }
-                .firstOrNull { it.files.isNotEmpty() && (it.season == 0) == (current.season == 0) }
+                .firstOrNull {
+                    it.files.isNotEmpty() && (it.season == 0) == (current.season == 0) &&
+                        (!offlineOnly || it.files.any { f -> offline.localFile(f.fileId) != null })
+                }
             _state.update {
                 it.copy(
                     title = item.title,
@@ -268,6 +275,13 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
+    private fun offlineEpisode(channel: Long, id: String): Pair<LibraryFileDto, LibraryItemDetailDto>? {
+        val item = offline.titleOfFile(channel, id) ?: return null
+        val all = item.files + item.seasons.flatMap { s -> s.episodes.flatMap { it.files } }
+        val file = all.firstOrNull { it.channelId == channel && it.fileId == id } ?: return null
+        return file to item
+    }
+
     private fun episodeOf(
         item: LibraryItemDetailDto,
         season: Int,
@@ -277,8 +291,9 @@ class PlayerViewModel @Inject constructor(
         files: List<LibraryFileDto>,
         current: LibraryFileDto
     ) = NextEpisode(
-        // With several copies, the one from the same channel as what is playing.
-        file = files.firstOrNull { it.channelId == current.channelId } ?: files.first(),
+        // A downloaded copy first; with several, the one from the same channel as what is playing.
+        file = files.firstOrNull { offline.localFile(it.fileId) != null }
+            ?: files.firstOrNull { it.channelId == current.channelId } ?: files.first(),
         title = "${item.title} · T$season E$number",
         label = "T$season E$number" + (title?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
         imageUrl = mediaUrls.libraryImage(still ?: item.backdropUrl, "w300")
@@ -507,7 +522,11 @@ class PlayerViewModel @Inject constructor(
             // viewModelScope is already cancelled here; the final save has its own scope.
             @Suppress("OPT_IN_USAGE")
             GlobalScope.launch(Dispatchers.IO) {
-                withContext(NonCancellable) { watch.save(channel, id, last.first, last.second, completed) }
+                withContext(NonCancellable) {
+                    watch.save(channel, id, last.first, last.second, completed)
+                    // Closed: what was watched to the end can go, if the user asked for it.
+                    offline.sweepWatched()
+                }
             }
         }
         super.onCleared()

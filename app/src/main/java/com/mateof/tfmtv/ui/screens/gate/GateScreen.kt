@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -38,14 +39,17 @@ data class GateState(
     val checking: Boolean = true,
     val needsSetup: Boolean = false,
     val ready: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    /** Without the server, how many downloads of the last user can still be watched. */
+    val downloads: Int = 0
 )
 
 @HiltViewModel
 class GateViewModel @Inject constructor(
     private val prefs: ServerPreferences,
     private val system: SystemApi,
-    private val session: com.mateof.tfmtv.data.repo.UserSession
+    private val session: com.mateof.tfmtv.data.repo.UserSession,
+    private val offline: com.mateof.tfmtv.offline.OfflineDownloads
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GateState())
@@ -64,18 +68,21 @@ class GateViewModel @Inject constructor(
             runCatching { system.ping() }
                 .onSuccess {
                     // What this app may show (everything for the administrator)
+                    // Also tells the downloads who is using the app.
                     session.load()
                     _state.update { GateState(checking = false, ready = true) }
                 }
                 .onFailure { e ->
-                    _state.update { GateState(checking = false, error = e.userMessage()) }
+                    offline.onOffline()
+                    val downloads = offline.mine(offline.data.value).count { it.isDone }
+                    _state.update { GateState(checking = false, error = e.userMessage(), downloads = downloads) }
                 }
         }
     }
 }
 
 @Composable
-fun GateScreen(onSetup: () -> Unit, onReady: () -> Unit) {
+fun GateScreen(onSetup: () -> Unit, onReady: () -> Unit, onDownloads: () -> Unit = {}) {
     val vm: GateViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -88,9 +95,11 @@ fun GateScreen(onSetup: () -> Unit, onReady: () -> Unit) {
 
     when {
         state.error != null -> ErrorState(
-            message = "No se puede conectar con el servidor: ${state.error!!}",
+            message = "No se puede conectar con el servidor: ${state.error!!}" +
+                if (state.downloads > 0) ". Lo descargado se puede ver sin conexión." else "",
             onRetry = vm::check
         ) {
+            if (state.downloads > 0) PillButton("Ver descargas (${state.downloads})", Icons.Outlined.DownloadDone, onDownloads, primary = true)
             PillButton("Cambiar servidor", Icons.Outlined.Dns, onSetup)
         }
         else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

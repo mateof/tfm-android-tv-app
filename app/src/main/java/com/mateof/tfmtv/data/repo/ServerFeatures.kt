@@ -29,6 +29,8 @@ object Feature {
     const val LIBRARY_LISTS = "library.lists"
     /** The sagas (TMDB collections) of the library. */
     const val LIBRARY_SAGAS = "library.sagas"
+    /** Downloads to watch offline: the download permission and progress sent later. */
+    const val LIBRARY_OFFLINE = "library.offline"
 }
 
 /**

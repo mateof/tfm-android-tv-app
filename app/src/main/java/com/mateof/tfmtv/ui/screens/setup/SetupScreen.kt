@@ -114,7 +114,11 @@ class SetupViewModel @Inject constructor(
             }
             prefs.save(url, s.apiKey.trim())
             runCatching { system.info() }
-                .onSuccess { _state.update { s -> s.copy(testing = false, saved = true) } }
+                .onSuccess {
+                    // Who the key is (the administrator, or the user of a device key): its downloads.
+                    session.load()
+                    _state.update { s -> s.copy(testing = false, saved = true) }
+                }
                 .onFailure { e ->
                     _state.update { s -> s.copy(testing = false, error = e.userMessage()) }
                 }
