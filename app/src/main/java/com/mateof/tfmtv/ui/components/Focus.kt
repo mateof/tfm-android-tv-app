@@ -1,5 +1,19 @@
 package com.mateof.tfmtv.ui.components
 
+import kotlin.math.abs
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -66,20 +80,40 @@ fun Modifier.returnFocus(focus: FocusReturn, itemKey: String): Modifier {
     return focusRequester(focus.requester)
 }
 
-/** Keeps the focused row of a screen at the same height, right below [top]. */
-private class TopPivot(private val top: Float) : BringIntoViewSpec {
-    @Deprecated("Not used by the list any more; the interface still has it")
-    override val scrollAnimationSpec: AnimationSpec<Float> = tween(260)
-    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = offset - top
+/** The list of rows does not scroll by itself to the focus: [RowPivot] does it. */
+private object NoScroll : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = 0f
 }
 
-/** [content] is the list of rows, and gets the spec its own rows have to scroll with. */
+/**
+ * Keeps the focused row of a screen at the top. The list's own scroll to the
+ * focus is a spring that starts again on every key press and feels like slow
+ * motion on a television; this one takes a short fixed time.
+ */
+class RowPivot(private val list: LazyListState, private val scope: CoroutineScope) {
+    private var job: Job? = null
+
+    /** The row at [y] (from the top of the list) got the focus. */
+    fun focused(y: Float) {
+        if (abs(y) < 1f) return
+        job?.cancel()
+        job = scope.launch { list.animateScrollBy(y, tween(PIVOT_MS, easing = FastOutSlowInEasing)) }
+    }
+
+    private companion object {
+        const val PIVOT_MS = 200
+    }
+}
+
+private val LocalRowPivot = staticCompositionLocalOf<RowPivot?> { null }
+
+/** [content] is the list of rows of [state], and gets the spec its own rows have to scroll with. */
 @Composable
-fun PivotRows(top: Dp, content: @Composable (rows: BringIntoViewSpec) -> Unit) {
+fun PivotRows(state: LazyListState, content: @Composable (rows: BringIntoViewSpec) -> Unit) {
     val rows = LocalBringIntoViewSpec.current
-    val px = with(LocalDensity.current) { top.toPx() }
-    val pivot = remember(px) { TopPivot(px) }
-    CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) { content(rows) }
+    val scope = rememberCoroutineScope()
+    val pivot = remember(state, scope) { RowPivot(state, scope) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides NoScroll, LocalRowPivot provides pivot) { content(rows) }
 }
 
 /** A titled row of cards that remembers which one had the focus. */
@@ -93,7 +127,14 @@ fun MediaRow(
     spacing: Dp = 14.dp,
     content: LazyListScope.() -> Unit
 ) {
-    Column(modifier) {
+    val pivot = LocalRowPivot.current
+    var top by remember { mutableFloatStateOf(0f) }
+    Column(
+        modifier
+            // Where the row is in the list, so the pivot knows how far to scroll
+            .onGloballyPositioned { top = it.positionInParent().y }
+            .onFocusChanged { if (it.hasFocus) pivot?.focused(top) }
+    ) {
         Row(
             Modifier.padding(start = ContentStart, bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),

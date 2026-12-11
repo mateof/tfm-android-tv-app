@@ -193,6 +193,7 @@ fun SearchContent(
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit
 ) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val vm: SearchViewModel = hiltViewModel()
     val castVm: CastViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -268,8 +269,9 @@ fun SearchContent(
                         if (state.noFiles) " El servidor es antiguo y no puede buscar ficheros en todos los canales: actualízalo." else "",
                     icon = Icons.Outlined.Search
                 )
-                else -> PivotRows(top = 40.dp) { rowSpec ->
+                else -> PivotRows(listState) { rowSpec ->
                     LazyColumn(
+                        state = listState,
                         contentPadding = PaddingValues(top = 8.dp, bottom = 60.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {

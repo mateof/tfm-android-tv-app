@@ -1,5 +1,7 @@
 package com.mateof.tfmtv.ui.screens.home
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -99,6 +101,9 @@ fun StartContent(
     val state by vm.state.collectAsStateWithLifecycle()
     val urls = rememberMediaUrls()
     var focused by remember { mutableStateOf<Hero?>(null) }
+    val listState = rememberLazyListState()
+    // Past the first row the hero keeps only its title: two rows fit below it
+    val compact by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
     var menu by remember { mutableStateOf<LibraryMenuTarget?>(null) }
 
     LaunchedEffect(Unit) { vm.load() }
@@ -129,8 +134,9 @@ fun StartContent(
                 val hero = focused ?: first
                 HeroBackdrop(hero?.backdrop)
                 Column(Modifier.fillMaxSize()) {
-                    HeroText(hero)
+                    HeroText(hero, compact)
                     Rows(
+                        listState = listState,
                         state = state,
                         vm = vm,
                         urls = urls,
@@ -168,8 +174,9 @@ fun StartContent(
 }
 
 @Composable
-private fun HeroText(hero: Hero?) {
-    Box(Modifier.fillMaxWidth().height(HERO_HEIGHT).padding(start = ContentStart, top = 26.dp, end = ContentEnd)) {
+private fun HeroText(hero: Hero?, compact: Boolean) {
+    val height by animateDpAsState(if (compact) HERO_COMPACT else HERO_HEIGHT, tween(200), label = "hero height")
+    Box(Modifier.fillMaxWidth().height(height).padding(start = ContentStart, top = 26.dp, end = ContentEnd)) {
         val effects = palette.effects
         AnimatedContent(
             targetState = hero,
@@ -183,7 +190,13 @@ private fun HeroText(hero: Hero?) {
             if (current != null) {
                 Column(Modifier.widthIn(max = 500.dp).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(current.kicker.uppercase(), style = MaterialTheme.typography.labelMedium, color = palette.accent)
-                    Text(current.title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        current.title,
+                        style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                        maxLines = if (compact) 1 else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (compact) return@Column
                     if (current.meta.isNotBlank()) {
                         Text(current.meta, style = MaterialTheme.typography.bodyMedium, color = OnSurfaceMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -204,6 +217,7 @@ private fun HeroText(hero: Hero?) {
 
 @Composable
 private fun Rows(
+    listState: androidx.compose.foundation.lazy.LazyListState,
     state: StartState,
     vm: StartViewModel,
     urls: MediaUrls,
@@ -216,7 +230,6 @@ private fun Rows(
     onOpenItem: (String) -> Unit
 ) {
     val back = rememberFocusReturn(vm.lastFocus)
-    val listState = rememberLazyListState()
     val openItem: (String, String) -> Unit = { row, id ->
         vm.lastFocus = "$row/$id"
         onOpenItem(id)
@@ -229,7 +242,7 @@ private fun Rows(
         else -> "channels"
     }
 
-    PivotRows(top = ROW_TITLE) { rowSpec ->
+    PivotRows(listState) { rowSpec ->
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -434,4 +447,5 @@ private fun LibraryItemDto.hero(urls: MediaUrls, kicker: String) = Hero(
 )
 
 private val HERO_HEIGHT = 222.dp
+private val HERO_COMPACT = 96.dp
 private val ROW_TITLE = 34.dp
