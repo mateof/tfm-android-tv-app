@@ -24,6 +24,8 @@ data class WebAuthUserDto(
 data class UserPermissionsDto(
     val sections: List<String> = emptyList(),
     val channels: List<Long> = emptyList(),
+    /** Every channel that is not hidden, also those added later. */
+    val allChannels: Boolean = false,
     val maxAge: Int? = null,
     val canDownload: Boolean = false
 )

@@ -24,11 +24,13 @@ data class SessionUser(
     val isAdmin: Boolean = true,
     val library: Boolean = true,
     val channels: Set<Long> = emptySet(),
+    /** Every channel that is not hidden (the server filters the list). */
+    val allChannels: Boolean = false,
     /** May keep movies and episodes on this device to watch offline. */
     val canDownload: Boolean = true
 ) {
     /** Channels it may browse: all of them for the administrator. */
-    val hasChannels: Boolean get() = isAdmin || channels.isNotEmpty()
+    val hasChannels: Boolean get() = isAdmin || allChannels || channels.isNotEmpty()
 
     companion object {
         const val ADMIN_ID = "default"
@@ -41,6 +43,7 @@ data class SessionUser(
                 isAdmin = false,
                 library = user.permissions?.sections?.contains("library") == true,
                 channels = user.permissions?.channels.orEmpty().toSet(),
+                allChannels = user.permissions?.allChannels == true,
                 canDownload = user.canDownload ?: user.permissions?.canDownload ?: false
             )
     }

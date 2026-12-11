@@ -34,6 +34,12 @@ class OfflineModelsTest {
     }
 
     @Test
+    fun allChannelsOpensTheChannelsSection() {
+        assertFalse(SessionUser.of(WebAuthUserDto(id = "u1", name = "ana", isAdmin = false, permissions = UserPermissionsDto())).hasChannels)
+        assertTrue(SessionUser.of(WebAuthUserDto(id = "u1", name = "ana", isAdmin = false, permissions = UserPermissionsDto(allChannels = true))).hasChannels)
+    }
+
+    @Test
     fun aDownloadIsKnownByItsUserItsChannelAndItsFile() {
         assertEquals("http://tfm|ana|5:f1", file().key)
         assertEquals(0.5f, file(downloaded = 500).progress)
