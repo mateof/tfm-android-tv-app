@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -155,10 +158,16 @@ fun SetupScreen(onDone: () -> Unit) {
     LaunchedEffect(state.saved) { if (state.saved) onDone() }
     LaunchedEffect(Unit) { runCatching { firstField.requestFocus() } }
 
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // On a phone (or a small screen) the form is taller than the screen, more so
+    // with the keyboard open: it scrolls, so "Conectar" can always be reached.
+    Box(
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Column(
             modifier = Modifier
-                .width(560.dp)
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
                 .background(Surface.copy(alpha = 0.85f))
                 .padding(horizontal = 40.dp, vertical = 34.dp),
@@ -220,8 +229,8 @@ fun SetupScreen(onDone: () -> Unit) {
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = { done() }),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { done(); vm.connect() }),
                         colors = clickToEditColors(),
                         modifier = fieldModifier.fillMaxWidth()
                     )
@@ -233,8 +242,8 @@ fun SetupScreen(onDone: () -> Unit) {
                     label = { androidx.compose.material3.Text("API key (si el servidor la pide)") },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { done() }),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { done(); vm.connect() }),
                     colors = clickToEditColors(),
                     modifier = fieldModifier.fillMaxWidth()
                 )
