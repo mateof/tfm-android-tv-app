@@ -39,6 +39,8 @@ data class GateState(
     val checking: Boolean = true,
     val needsSetup: Boolean = false,
     val ready: Boolean = false,
+    /** The administrator's account has profiles and none was remembered: "¿Quién está viendo?". */
+    val chooseProfile: Boolean = false,
     val error: String? = null,
     /** Without the server, how many downloads of the last user can still be watched. */
     val downloads: Int = 0
@@ -70,7 +72,8 @@ class GateViewModel @Inject constructor(
                     // What this app may show (everything for the administrator)
                     // Also tells the downloads who is using the app.
                     session.load()
-                    _state.update { GateState(checking = false, ready = true) }
+                    val choose = session.mustChooseProfile()
+                    _state.update { GateState(checking = false, ready = !choose, chooseProfile = choose) }
                 }
                 .onFailure { e ->
                     offline.onOffline()
@@ -82,13 +85,14 @@ class GateViewModel @Inject constructor(
 }
 
 @Composable
-fun GateScreen(onSetup: () -> Unit, onReady: () -> Unit, onDownloads: () -> Unit = {}) {
+fun GateScreen(onSetup: () -> Unit, onReady: () -> Unit, onDownloads: () -> Unit = {}, onProfiles: () -> Unit = onReady) {
     val vm: GateViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(state.needsSetup, state.ready) {
+    LaunchedEffect(state.needsSetup, state.ready, state.chooseProfile) {
         when {
             state.needsSetup -> onSetup()
+            state.chooseProfile -> onProfiles()
             state.ready -> onReady()
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.SwitchAccount
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -118,6 +119,9 @@ class SettingsViewModel @Inject constructor(
 
     /** Signed in with a name and password: the app has a key of its own to give back. */
     val signedInAsUser: Boolean get() = session.signedInAsUser
+
+    /** The administrator's account has profiles: "Cambiar de perfil". */
+    val profiles = session.profiles
 
     /** Signs this app out (its key is revoked) and goes back to the server setup. */
     fun signOut(then: () -> Unit) {
@@ -226,7 +230,7 @@ private enum class Choice { PLAYER, TRAILER, ACCENT, EFFECTS, CAST }
 
 /** Categories on the left, their settings on the right; moving over a category shows it. */
 @Composable
-fun SettingsContent(onReconfigure: () -> Unit) {
+fun SettingsContent(onReconfigure: () -> Unit, onSwitchProfile: () -> Unit = {}) {
     val vm: SettingsViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     var category by rememberSaveable { mutableStateOf(Category.SERVER) }
@@ -255,6 +259,7 @@ fun SettingsContent(onReconfigure: () -> Unit) {
                         val user = com.mateof.tfmtv.ui.LocalSessionUser.current
                         Info("Dirección", state.baseUrl.ifBlank { "sin configurar" })
                         Info("Usuario", if (user.isAdmin) "Administrador" else user.name)
+                        val profiles by vm.profiles.collectAsStateWithLifecycle()
                         Info(
                             "Versión",
                             state.serverVersion?.let { "$it · ${state.features} funciones opcionales" }
@@ -262,6 +267,7 @@ fun SettingsContent(onReconfigure: () -> Unit) {
                         )
                         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PillButton("Cambiar servidor", Icons.Outlined.Dns, onReconfigure, primary = true)
+                            if (profiles.available) PillButton("Cambiar de perfil", Icons.Outlined.SwitchAccount, onSwitchProfile)
                             if (vm.signedInAsUser) PillButton("Cerrar sesión", Icons.AutoMirrored.Outlined.Logout, { vm.signOut(onReconfigure) })
                         }
                     }

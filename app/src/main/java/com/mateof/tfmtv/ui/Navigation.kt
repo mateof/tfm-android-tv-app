@@ -36,6 +36,8 @@ import com.mateof.tfmtv.ui.screens.trailer.TrailerScreen
 
 object Routes {
     const val GATE = "gate"
+    /** "¿Quién está viendo?"; `cancel` when opened from the app (it can go back unchanged). */
+    const val PROFILES = "profiles?cancel={cancel}"
     const val SETUP = "setup"
     const val HOME = "home"
     const val CHANNEL = "channel/{channelId}?name={name}"
@@ -49,6 +51,8 @@ object Routes {
     const val TRAILER = "trailer/{key}?title={title}"
     const val LIBRARY_IDENTIFY =
         "library/identify?channelId={channelId}&fileId={fileId}&itemId={itemId}&kind={kind}&q={q}&season={season}&episode={episode}"
+
+    fun profiles(cancel: Boolean) = "profiles?cancel=$cancel"
 
     fun channel(id: Long, name: String) = "channel/$id?name=${Uri.encode(name)}"
 
@@ -83,7 +87,7 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
     val entry by nav.currentBackStackEntryAsState()
     LaunchedEffect(castRequested, entry?.destination?.route) {
         val route = entry?.destination?.route ?: return@LaunchedEffect
-        if (!castRequested || route == Routes.GATE || route == Routes.SETUP) return@LaunchedEffect
+        if (!castRequested || route == Routes.GATE || route == Routes.SETUP || route == Routes.PROFILES) return@LaunchedEffect
         CastPanelRequests.consume()
         if (route != Routes.CAST) openCast()
     }
@@ -102,7 +106,21 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
             GateScreen(
                 onSetup = { nav.navigate(Routes.SETUP) { popUpTo(Routes.GATE) { inclusive = true } } },
                 onReady = { nav.navigate(Routes.HOME) { popUpTo(Routes.GATE) { inclusive = true } } },
-                onDownloads = { nav.navigate(Routes.DOWNLOADS) }
+                onDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                onProfiles = { nav.navigate(Routes.profiles(cancel = false)) { popUpTo(Routes.GATE) { inclusive = true } } }
+            )
+        }
+
+        composable(
+            Routes.PROFILES,
+            arguments = listOf(navArgument("cancel") { type = NavType.BoolType; defaultValue = false })
+        ) { entry ->
+            val cancel = entry.arguments?.getBoolean("cancel") == true
+            com.mateof.tfmtv.ui.screens.profiles.ProfilesScreen(
+                // Another profile: everything starts again with what it may see.
+                onDone = { nav.navigate(Routes.HOME) { popUpTo(nav.graph.id) { inclusive = true } } },
+                onSignOut = { nav.navigate(Routes.SETUP) { popUpTo(nav.graph.id) { inclusive = true } } },
+                onCancel = if (cancel) ({ nav.popBackStack() }) else null
             )
         }
 
@@ -115,7 +133,8 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
 
         composable(Routes.SETUP) {
             SetupScreen(
-                onDone = { nav.navigate(Routes.HOME) { popUpTo(Routes.SETUP) { inclusive = true } } }
+                // Through the gate: an account with profiles asks "¿Quién está viendo?".
+                onDone = { nav.navigate(Routes.GATE) { popUpTo(nav.graph.id) { inclusive = true } } }
             )
         }
 
@@ -127,7 +146,8 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
                 onLibraryCollection = { nav.navigate(Routes.libraryCollection(it)) },
                 onIdentify = identify,
                 onPlayInternal = play,
-                onOpenCastPanel = openCast
+                onOpenCastPanel = openCast,
+                onSwitchProfile = { nav.navigate(Routes.profiles(cancel = true)) }
             )
         }
 
