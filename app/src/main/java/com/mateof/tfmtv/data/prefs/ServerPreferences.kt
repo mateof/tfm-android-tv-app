@@ -91,6 +91,7 @@ class ServerPreferences @Inject constructor(
         val AUDIO_LANGUAGE = stringPreferencesKey("audio_language")
         val TEXT_LANGUAGE = stringPreferencesKey("text_language")
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+        val REMEMBER_PROFILE = booleanPreferencesKey("remember_profile")
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -145,6 +146,17 @@ class ServerPreferences @Inject constructor(
     val autoplayNext: StateFlow<Boolean> = context.dataStore.data
         .map { it[Keys.AUTOPLAY] ?: true }
         .stateIn(scope, SharingStarted.Eagerly, true)
+
+    /** "Recordar este perfil": the app opens with the last profile instead of asking. */
+    val rememberProfile: StateFlow<Boolean> = context.dataStore.data
+        .map { it[Keys.REMEMBER_PROFILE] ?: false }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
+    suspend fun awaitRememberProfile(): Boolean = context.dataStore.data.first()[Keys.REMEMBER_PROFILE] ?: false
+
+    suspend fun saveRememberProfile(value: Boolean) {
+        context.dataStore.edit { p -> p[Keys.REMEMBER_PROFILE] = value }
+    }
 
     /** Last audio and subtitle language picked in the player; [NO_SUBTITLES] when they were turned off. */
     val audioLanguage: StateFlow<String?> = context.dataStore.data

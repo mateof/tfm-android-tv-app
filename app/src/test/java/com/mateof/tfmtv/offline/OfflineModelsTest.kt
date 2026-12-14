@@ -3,6 +3,7 @@ package com.mateof.tfmtv.offline
 import com.mateof.tfmtv.data.model.LibraryItemDetailDto
 import com.mateof.tfmtv.data.model.LibraryKind
 import com.mateof.tfmtv.data.model.UserPermissionsDto
+import com.mateof.tfmtv.data.model.WebAuthStatusDto
 import com.mateof.tfmtv.data.model.WebAuthUserDto
 import com.mateof.tfmtv.data.repo.SessionUser
 import kotlinx.serialization.json.Json
@@ -37,6 +38,28 @@ class OfflineModelsTest {
     fun allChannelsOpensTheChannelsSection() {
         assertFalse(SessionUser.of(WebAuthUserDto(id = "u1", name = "ana", isAdmin = false, permissions = UserPermissionsDto())).hasChannels)
         assertTrue(SessionUser.of(WebAuthUserDto(id = "u1", name = "ana", isAdmin = false, permissions = UserPermissionsDto(allChannels = true))).hasChannels)
+    }
+
+    @Test
+    fun aProfileIsAUserAndAnAppThatMustChooseSeesNothing() {
+        val leo = SessionUser.of(WebAuthStatusDto(user = WebAuthUserDto(id = "p1", name = "Leo", isAdmin = false, isProfile = true,
+            permissions = UserPermissionsDto(sections = listOf("library"), maxAge = 7)), hasProfiles = true, profileId = "p1"))
+        assertEquals("p1", leo.id)
+        assertFalse(leo.isAdmin)
+        assertTrue(leo.library)
+        // Its profile was deleted: never the administrator.
+        val nobody = SessionUser.of(WebAuthStatusDto(user = null, hasProfiles = true, profileId = null))
+        assertFalse(nobody.isAdmin)
+        assertFalse(nobody.library)
+        assertFalse(nobody.hasChannels)
+        // A server without users is still the administrator.
+        assertTrue(SessionUser.of(WebAuthStatusDto(user = null)).isAdmin)
+    }
+
+    @Test
+    fun aWrongPinIsSaidPlainly() {
+        assertEquals("PIN incorrecto", com.mateof.tfmtv.ui.screens.profiles.profileError(com.mateof.tfmtv.core.ApiException("invalid_pin", "Wrong PIN", httpStatus = 401)))
+        assertTrue(com.mateof.tfmtv.ui.screens.profiles.profileError(com.mateof.tfmtv.core.ApiException("too_many_attempts", "x", httpStatus = 429)).startsWith("Demasiados"))
     }
 
     @Test

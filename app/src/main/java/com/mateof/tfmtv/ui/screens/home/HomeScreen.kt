@@ -92,7 +92,8 @@ fun HomeScreen(
     onLibraryCollection: (String) -> Unit,
     onIdentify: (IdentifyTarget) -> Unit,
     onPlayInternal: (PlayEvent.Internal) -> Unit,
-    onOpenCastPanel: () -> Unit
+    onOpenCastPanel: () -> Unit,
+    onSwitchProfile: () -> Unit = {}
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -175,6 +176,7 @@ fun HomeScreen(
                         onChannel = onChannel,
                         onChannelMenu = { channelMenu = it },
                         onReconfigure = onReconfigure,
+                        onSwitchProfile = onSwitchProfile,
                         onLibraryItem = onLibraryItem,
                         onLibraryCollection = onLibraryCollection,
                         onIdentify = onIdentify,
@@ -259,6 +261,7 @@ private fun Section(
     onChannel: (Long, String) -> Unit,
     onChannelMenu: (ChannelDto) -> Unit,
     onReconfigure: () -> Unit,
+    onSwitchProfile: () -> Unit,
     onLibraryItem: (String) -> Unit,
     onLibraryCollection: (String) -> Unit,
     onIdentify: (IdentifyTarget) -> Unit,
@@ -295,7 +298,7 @@ private fun Section(
             onOpenCastPanel = onOpenCastPanel
         )
 
-        HomeSection.SETTINGS -> SettingsContent(onReconfigure = onReconfigure)
+        HomeSection.SETTINGS -> SettingsContent(onReconfigure = onReconfigure, onSwitchProfile = onSwitchProfile)
 
         HomeSection.DOWNLOADS -> com.mateof.tfmtv.ui.screens.downloads.DownloadsContent(
             onPlayInternal = onPlayInternal,
