@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Cast
 import androidx.compose.material.icons.outlined.DownloadForOffline
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
@@ -87,6 +88,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     onChannel: (Long, String) -> Unit,
+    onTopics: (Long, String) -> Unit,
     onReconfigure: () -> Unit,
     onLibraryItem: (String) -> Unit,
     onLibraryCollection: (String) -> Unit,
@@ -97,6 +99,8 @@ fun HomeScreen(
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    // Every way into a channel (sections, start, search, menus) goes through here.
+    val openChannel: (Long, String) -> Unit = { id, name -> if (vm.opensTopics(id)) onTopics(id, name) else onChannel(id, name) }
     val user = LocalSessionUser.current
     val canDownload = com.mateof.tfmtv.ui.components.rememberCanDownload()
     val offline = com.mateof.tfmtv.ui.components.rememberOfflineDownloads()
@@ -173,7 +177,7 @@ fun HomeScreen(
                         section = section,
                         state = state,
                         vm = vm,
-                        onChannel = onChannel,
+                        onChannel = openChannel,
                         onChannelMenu = { channelMenu = it },
                         onReconfigure = onReconfigure,
                         onSwitchProfile = onSwitchProfile,
@@ -231,7 +235,7 @@ fun HomeScreen(
             title = channel.name.orEmpty(),
             onDismiss = { channelMenu = null },
             actions = listOfNotNull(
-                MenuAction("Abrir", Icons.AutoMirrored.Outlined.OpenInNew) { onChannel(channel.id, channel.name.orEmpty()) },
+                MenuAction("Abrir", Icons.AutoMirrored.Outlined.OpenInNew) { openChannel(channel.id, channel.name.orEmpty()) },
                 // Favourites and hidden channels are the administrator's
                 if (!user.isAdmin) null else MenuAction(
                     if (channel.isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
@@ -355,6 +359,7 @@ private fun ChannelGrid(
                     state.search.isNotBlank() -> "Ningún canal coincide con «${state.search}»."
                     section == HomeSection.FAVORITES ->
                         "Todavía no hay canales favoritos. Mantén pulsado un canal para añadirlo."
+                    section == HomeSection.GROUPS -> "No estás en ningún grupo de Telegram."
                     else -> "No hay canales en esta sección."
                 }
             )
@@ -411,7 +416,8 @@ private fun FolderGrid(state: HomeState, focusKey: String?, onOpen: (Long) -> Un
 /** The sections a user may open: the library ones if it has the library, the channels if it was given any. */
 private fun SessionUser.allows(section: HomeSection): Boolean = isAdmin || when (section) {
     HomeSection.START, HomeSection.LIBRARY -> library
-    HomeSection.ALL -> hasChannels
+    // Groups only narrow down the same list as "Canales".
+    HomeSection.ALL, HomeSection.GROUPS -> hasChannels
     HomeSection.SETTINGS, HomeSection.DOWNLOADS -> true
     else -> false
 }
@@ -423,6 +429,7 @@ private fun HomeSection.icon() = when (this) {
     HomeSection.FAVORITES -> Icons.Outlined.Star
     HomeSection.MINE -> Icons.Outlined.Subscriptions
     HomeSection.SHARED -> Icons.Outlined.People
+    HomeSection.GROUPS -> Icons.Outlined.Groups
     HomeSection.FOLDERS -> Icons.Outlined.Folder
     HomeSection.ALL -> Icons.Outlined.Apps
     HomeSection.DOWNLOADS -> Icons.Outlined.DownloadForOffline

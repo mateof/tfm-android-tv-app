@@ -19,10 +19,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.mateof.tfmtv.cast.CastPanelRequests
+import com.mateof.tfmtv.data.model.ChatTopicDto
 import com.mateof.tfmtv.data.model.LibraryKind
 import com.mateof.tfmtv.media.PlayEvent
 import com.mateof.tfmtv.ui.cast.CastPanelScreen
 import com.mateof.tfmtv.ui.screens.channel.ChannelScreen
+import com.mateof.tfmtv.ui.screens.channel.TopicsScreen
 import com.mateof.tfmtv.ui.screens.gate.GateScreen
 import com.mateof.tfmtv.ui.screens.home.HomeScreen
 import com.mateof.tfmtv.ui.screens.library.IdentifyScreen
@@ -40,7 +42,10 @@ object Routes {
     const val PROFILES = "profiles?cancel={cancel}"
     const val SETUP = "setup"
     const val HOME = "home"
-    const val CHANNEL = "channel/{channelId}?name={name}"
+    /** [topicId] 0: the whole channel; otherwise one topic of a group with topics. */
+    const val CHANNEL = "channel/{channelId}?name={name}&topicId={topicId}&topic={topic}&color={color}"
+    /** The topics of a group with topics, before the messages of one of them. */
+    const val TOPICS = "topics/{channelId}?name={name}"
     const val PLAYER = "player?url={url}&title={title}&channelId={channelId}&fileId={fileId}&startMs={startMs}"
     const val LIBRARY_ITEM = "library/item/{id}"
     const val LIBRARY_PERSON = "library/person/{id}"
@@ -55,6 +60,12 @@ object Routes {
     fun profiles(cancel: Boolean) = "profiles?cancel=$cancel"
 
     fun channel(id: Long, name: String) = "channel/$id?name=${Uri.encode(name)}"
+
+    fun channel(id: Long, name: String, topic: ChatTopicDto) =
+        "channel/$id?name=${Uri.encode(name)}&topicId=${topic.id}&topic=${Uri.encode(topic.title)}" +
+            "&color=${Uri.encode(topic.color.orEmpty())}"
+
+    fun topics(id: Long, name: String) = "topics/$id?name=${Uri.encode(name)}"
 
     /** [channelId]/[fileId] identify the file whose progress the player reports; 0/"" disables it. */
     fun player(url: String, title: String, channelId: Long = 0, fileId: String = "", startMs: Long = 0) =
@@ -141,6 +152,7 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
         composable(Routes.HOME) {
             HomeScreen(
                 onChannel = { id, name -> nav.navigate(Routes.channel(id, name)) },
+                onTopics = { id, name -> nav.navigate(Routes.topics(id, name)) },
                 onReconfigure = { nav.navigate(Routes.SETUP) },
                 onLibraryItem = { nav.navigate(Routes.libraryItem(it)) },
                 onLibraryCollection = { nav.navigate(Routes.libraryCollection(it)) },
@@ -156,18 +168,45 @@ fun TfmTvNavHost(modifier: Modifier = Modifier) {
         }
 
         composable(
-            Routes.CHANNEL,
+            Routes.TOPICS,
             arguments = listOf(
                 navArgument("channelId") { type = NavType.LongType },
                 navArgument("name") { type = NavType.StringType; defaultValue = "" }
             )
         ) { entry ->
+            val id = entry.arguments?.getLong("channelId") ?: 0L
+            val name = entry.arguments?.getString("name").orEmpty()
+            TopicsScreen(
+                channelId = id,
+                channelName = name,
+                onTopic = { nav.navigate(Routes.channel(id, name, it)) },
+                onWholeGroup = { nav.navigate(Routes.channel(id, name)) }
+            )
+        }
+
+        composable(
+            Routes.CHANNEL,
+            arguments = listOf(
+                navArgument("channelId") { type = NavType.LongType },
+                navArgument("name") { type = NavType.StringType; defaultValue = "" },
+                navArgument("topicId") { type = NavType.IntType; defaultValue = 0 },
+                navArgument("topic") { type = NavType.StringType; defaultValue = "" },
+                navArgument("color") { type = NavType.StringType; defaultValue = "" }
+            )
+        ) { entry ->
+            val args = entry.arguments
+            val topicId = args?.getInt("topicId") ?: 0
             ChannelScreen(
-                channelId = entry.arguments?.getLong("channelId") ?: 0L,
-                channelName = entry.arguments?.getString("name").orEmpty(),
+                channelId = args?.getLong("channelId") ?: 0L,
+                channelName = args?.getString("name").orEmpty(),
                 onPlayInternal = play,
                 onOpenCastPanel = openCast,
-                onBack = { nav.popBackStack() }
+                onBack = { nav.popBackStack() },
+                topic = if (topicId <= 0) null else ChatTopicDto(
+                    id = topicId,
+                    title = args?.getString("topic").orEmpty(),
+                    color = args?.getString("color")?.takeIf { it.isNotBlank() }
+                )
             )
         }
 

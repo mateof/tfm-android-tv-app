@@ -102,18 +102,21 @@ class VideoRepository @Inject constructor(
     /**
      * Messages that carry a video, newest first. Telegram does the search when
      * the server can ask for it; an old server is read page by page instead,
-     * and the text is then looked for in each page.
+     * and the text is then looked for in each page. With [topicId] only that
+     * topic of a group with topics is read; the plain history cannot filter by
+     * topic, so the search is always used then.
      */
-    suspend fun videoMessages(channelId: Long, text: String = "", from: Long = 0): MessagePage =
+    suspend fun videoMessages(channelId: Long, text: String = "", from: Long = 0, topicId: Int? = null): MessagePage =
         withContext(Dispatchers.IO) {
             val query = text.trim()
-            if (features.has(Feature.MESSAGES_BROWSE)) {
+            if (topicId != null || features.has(Feature.MESSAGES_BROWSE)) {
                 val found = apiCall {
                     channels.searchMessages(
                         id = channelId.toString(),
                         kind = "videos",
                         q = query.ifBlank { null },
-                        offsetId = from
+                        offsetId = from,
+                        topicId = topicId
                     )
                 }
                 MessagePage(found.items, found.nextOffsetId, found.total)
