@@ -37,6 +37,8 @@ data class StartState(
     val nextEpisodes: List<LibraryFileDto> = emptyList(),
     val recentMovies: List<LibraryItemDto> = emptyList(),
     val recentSeries: List<LibraryItemDto> = emptyList(),
+    /** Only on servers with `library.documentaries`. */
+    val recentDocumentaries: List<LibraryItemDto> = emptyList(),
     val topMovies: List<LibraryItemDto> = emptyList(),
     /** "Mi lista" and the first lists of the user with titles: (id, name, titles). */
     val listRows: List<Triple<String, String, List<LibraryItemDto>>> = emptyList(),
@@ -68,6 +70,11 @@ class StartViewModel @Inject constructor(
                 val going = async { runCatching { repo.continueWatching() } }
                 val movies = async { runCatching { repo.recent(LibraryKind.MOVIE, ROW) } }
                 val series = async { runCatching { repo.recent(LibraryKind.SERIES, ROW) } }
+                val documentaries = async {
+                    runCatching {
+                        if (features.has(Feature.LIBRARY_DOCUMENTARIES)) repo.recent(LibraryKind.DOCUMENTARY, ROW) else emptyList()
+                    }
+                }
                 val played = async { runCatching { repo.top(LibraryKind.SERIES, "lastPlayed", ROW) } }
                 val best = async { runCatching { repo.top(LibraryKind.MOVIE, "rating", 3 * ROW) } }
                 val upNext = async {
@@ -100,6 +107,7 @@ class StartViewModel @Inject constructor(
                         continueFiles = files.take(ROW),
                         recentMovies = fresh,
                         recentSeries = series.await().getOrDefault(emptyList()),
+                        recentDocumentaries = documentaries.await().getOrDefault(emptyList()),
                         nextSeries = played.await().getOrDefault(emptyList()).filter {
                             it.watch.episodesWatched > 0 && !it.watch.completed && it.id !in half
                         },

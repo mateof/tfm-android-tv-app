@@ -140,7 +140,7 @@ fun LibraryContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // Identifying files is the administrator's
-                LibraryTab.entries.filter { (it != LibraryTab.REVIEW || isAdmin) && (it != LibraryTab.SAGAS || state.sagasAvailable) }.forEach { tab ->
+                libraryTabs(isAdmin, state.sagasAvailable, state.documentariesAvailable).forEach { tab ->
                     TabChip(
                         label = tab.label,
                         selected = state.tab == tab,
@@ -176,7 +176,7 @@ fun LibraryContent(
                     state.scanProgress?.let { ProgressBar(it, Modifier.width(220.dp)) }
                 }
             }
-            if ((state.tab == LibraryTab.MOVIES || state.tab == LibraryTab.SERIES) && state.tab in state.loaded) {
+            if (state.tab.isItemGrid && state.tab in state.loaded) {
                 FilterBar(
                     state = state,
                     onChange = vm::setFilters,
@@ -215,7 +215,7 @@ fun LibraryContent(
                             }
                         )
 
-                        LibraryTab.MOVIES, LibraryTab.SERIES -> ItemGrid(
+                        LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.DOCUMENTARIES -> ItemGrid(
                             items = state.visibleItems,
                             tab = tab,
                             search = state.search,
@@ -389,6 +389,7 @@ private fun ItemGrid(
                 search.isNotBlank() -> "Nada coincide con «$search»."
                 filters.narrowed -> "Nada coincide con los filtros elegidos."
                 tab == LibraryTab.MOVIES -> "Todavía no hay películas identificadas. Lanza un escaneo con el botón de arriba."
+                tab == LibraryTab.DOCUMENTARIES -> "Todavía no hay documentales identificados. Lanza un escaneo con el botón de arriba."
                 else -> "Todavía no hay series identificadas. Lanza un escaneo con el botón de arriba."
             }
         )

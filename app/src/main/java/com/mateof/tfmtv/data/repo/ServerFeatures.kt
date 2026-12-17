@@ -31,6 +31,8 @@ object Feature {
     const val LIBRARY_SAGAS = "library.sagas"
     /** Downloads to watch offline: the download permission and progress sent later. */
     const val LIBRARY_OFFLINE = "library.offline"
+    /** Documentaries as a section of their own: `kind=documentary`, out of movies and series. */
+    const val LIBRARY_DOCUMENTARIES = "library.documentaries"
     /** Groups with topics: `isForum`, the topics of a group and `topicId` on the message endpoints. */
     const val TOPICS = "messages.topics"
 }

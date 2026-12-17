@@ -9,6 +9,12 @@ import kotlinx.serialization.Serializable
 object LibraryKind {
     const val MOVIE = "movie"
     const val SERIES = "series"
+    /**
+     * Only a section of the library (`kind=documentary` on items, recent, random
+     * and genres, `library.documentaries`): an item itself is still a movie or a
+     * series, with [LibraryItemDto.isDocumentary].
+     */
+    const val DOCUMENTARY = "documentary"
 }
 
 object LibraryFileStatus {
@@ -81,7 +87,9 @@ data class LibraryItemDto(
     val channelIds: List<Long> = emptyList(),
     val seasonCount: Int = 0,
     val addedAt: String? = null,
-    val watch: WatchSummaryDto = WatchSummaryDto()
+    val watch: WatchSummaryDto = WatchSummaryDto(),
+    /** A documentary movie or series (`library.documentaries`); older servers do not send it. */
+    val isDocumentary: Boolean = false
 )
 
 @Serializable
@@ -342,8 +350,11 @@ data class LibraryStatsDto(
     val watchedThreshold: Double = 0.0,
     val providers: List<LibraryProviderDto> = emptyList(),
     val ready: Boolean = false,
+    /** Without the documentaries on servers with `library.documentaries`. */
     val movies: Int = 0,
     val series: Int = 0,
+    /** Documentary movies and series; null on older servers. */
+    val documentaries: Int? = null,
     val files: Map<String, Int> = emptyMap(),
     val inProgress: Int = 0,
     val scan: LibraryScanStateDto? = null

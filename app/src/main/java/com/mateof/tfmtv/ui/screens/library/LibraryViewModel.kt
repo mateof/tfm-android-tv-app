@@ -31,10 +31,29 @@ enum class LibraryTab(val label: String) {
     CONTINUE("Continuar"),
     MOVIES("Películas"),
     SERIES("Series"),
+    DOCUMENTARIES("Documentales"),
     SAGAS("Sagas"),
     HISTORY("Vistos"),
     REVIEW("Revisar")
 }
+
+/**
+ * The tabs shown: "Revisar" only to an administrator, and sagas and
+ * documentaries only when the server has them.
+ */
+fun libraryTabs(isAdmin: Boolean, sagas: Boolean, documentaries: Boolean): List<LibraryTab> =
+    LibraryTab.entries.filter {
+        when (it) {
+            LibraryTab.REVIEW -> isAdmin
+            LibraryTab.SAGAS -> sagas
+            LibraryTab.DOCUMENTARIES -> documentaries
+            else -> true
+        }
+    }
+
+/** Tabs that show a grid of movies or series with the filter bar. */
+val LibraryTab.isItemGrid: Boolean
+    get() = this == LibraryTab.MOVIES || this == LibraryTab.SERIES || this == LibraryTab.DOCUMENTARIES
 
 data class LibraryState(
     val tab: LibraryTab = LibraryTab.CONTINUE,
@@ -46,14 +65,18 @@ data class LibraryState(
     val continueFiles: List<LibraryFileDto> = emptyList(),
     val movies: List<LibraryItemDto> = emptyList(),
     val series: List<LibraryItemDto> = emptyList(),
+    val documentaries: List<LibraryItemDto> = emptyList(),
     val reviewFiles: List<LibraryFileDto> = emptyList(),
     val historyFiles: List<LibraryFileDto> = emptyList(),
     val sagas: List<com.mateof.tfmtv.data.model.SagaDto> = emptyList(),
     /** The server has sagas (`library.sagas`). */
     val sagasAvailable: Boolean = false,
+    /** The server keeps documentaries apart (`library.documentaries`). */
+    val documentariesAvailable: Boolean = false,
     val loaded: Set<LibraryTab> = emptySet(),
     val movieFilters: ItemFilters = ItemFilters(),
     val seriesFilters: ItemFilters = ItemFilters(),
+    val documentaryFilters: ItemFilters = ItemFilters(),
     val scanning: Boolean = false,
     val scanMessage: String? = null,
     /** 0..1 while the scan knows how much there is to do. */
@@ -68,9 +91,19 @@ data class LibraryState(
     val visibleHistory: List<LibraryFileDto>
         get() = historyFiles.filter { query.isBlank() || it.displayTitle().contains(query, ignoreCase = true) }
 
-    val tabItems: List<LibraryItemDto> get() = if (tab == LibraryTab.MOVIES) movies else series
+    val tabItems: List<LibraryItemDto>
+        get() = when (tab) {
+            LibraryTab.MOVIES -> movies
+            LibraryTab.DOCUMENTARIES -> documentaries
+            else -> series
+        }
 
-    val itemFilters: ItemFilters get() = if (tab == LibraryTab.SERIES) seriesFilters else movieFilters
+    val itemFilters: ItemFilters
+        get() = when (tab) {
+            LibraryTab.SERIES -> seriesFilters
+            LibraryTab.DOCUMENTARIES -> documentaryFilters
+            else -> movieFilters
+        }
 
     val visibleItems: List<LibraryItemDto>
         get() = itemFilters.apply(tabItems).filter {
@@ -240,16 +273,19 @@ class LibraryViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             val sagas = features.has(com.mateof.tfmtv.data.repo.Feature.LIBRARY_SAGAS)
-            _state.update { it.copy(sagasAvailable = sagas) }
+            val documentaries = features.has(com.mateof.tfmtv.data.repo.Feature.LIBRARY_DOCUMENTARIES)
+            _state.update { it.copy(sagasAvailable = sagas, documentariesAvailable = documentaries) }
         }
         // The chosen order is remembered between sessions; filters are not.
         viewModelScope.launch {
             val movies = savedSort(LibraryKind.MOVIE)
             val series = savedSort(LibraryKind.SERIES)
+            val documentaries = savedSort(LibraryKind.DOCUMENTARY)
             _state.update {
                 it.copy(
                     movieFilters = it.movieFilters.copy(sort = movies ?: it.movieFilters.sort),
-                    seriesFilters = it.seriesFilters.copy(sort = series ?: it.seriesFilters.sort)
+                    seriesFilters = it.seriesFilters.copy(sort = series ?: it.seriesFilters.sort),
+                    documentaryFilters = it.documentaryFilters.copy(sort = documentaries ?: it.documentaryFilters.sort)
                 )
             }
         }
@@ -277,19 +313,27 @@ class LibraryViewModel @Inject constructor(
     fun setSearch(value: String) = _state.update { it.copy(search = value) }
 
     /**
-     * Changes the order or filters of the visible movie/series tab. The list it
+     * Changes the order or filters of the visible movie/series/documentary tab. The list it
      * was scrolled through is gone, so the grid starts again from the top.
      */
     fun setFilters(filters: ItemFilters) {
         val tab = _state.value.tab
-        if (tab != LibraryTab.MOVIES && tab != LibraryTab.SERIES) return
+        if (!tab.isItemGrid) return
         val previous = _state.value.itemFilters
         positions[tab] = TabPosition()
         _state.update {
-            if (tab == LibraryTab.MOVIES) it.copy(movieFilters = filters) else it.copy(seriesFilters = filters)
+            when (tab) {
+                LibraryTab.MOVIES -> it.copy(movieFilters = filters)
+                LibraryTab.DOCUMENTARIES -> it.copy(documentaryFilters = filters)
+                else -> it.copy(seriesFilters = filters)
+            }
         }
         if (filters.sort != previous.sort) {
-            val kind = if (tab == LibraryTab.MOVIES) LibraryKind.MOVIE else LibraryKind.SERIES
+            val kind = when (tab) {
+                LibraryTab.MOVIES -> LibraryKind.MOVIE
+                LibraryTab.DOCUMENTARIES -> LibraryKind.DOCUMENTARY
+                else -> LibraryKind.SERIES
+            }
             viewModelScope.launch { prefs.saveLibrarySort(kind, filters.sort.name) }
         }
     }
@@ -318,6 +362,10 @@ class LibraryViewModel @Inject constructor(
                     LibraryTab.SERIES -> {
                         val list = repo.items(LibraryKind.SERIES)
                         _state.update { it.copy(series = list) }
+                    }
+                    LibraryTab.DOCUMENTARIES -> {
+                        val list = repo.items(LibraryKind.DOCUMENTARY)
+                        _state.update { it.copy(documentaries = list) }
                     }
                     LibraryTab.SAGAS -> {
                         val list = repo.sagas()
