@@ -10,6 +10,7 @@ import com.mateof.tfmtv.data.model.ChannelFoldersDto
 import com.mateof.tfmtv.data.model.ChannelRefreshProgressDto
 import com.mateof.tfmtv.data.model.ChannelRefreshRequest
 import com.mateof.tfmtv.data.model.ChannelRefreshResultDto
+import com.mateof.tfmtv.data.model.ChatTopicDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -49,6 +50,10 @@ class ChannelsRepository @Inject constructor(
 
     suspend fun details(id: Long): ChannelDto = withContext(Dispatchers.IO) {
         apiCall { api.details(id.toString()) }
+    }
+
+    suspend fun topics(id: Long): List<ChatTopicDto> = withContext(Dispatchers.IO) {
+        apiCall { api.topics(id.toString()) }
     }
 
     /**

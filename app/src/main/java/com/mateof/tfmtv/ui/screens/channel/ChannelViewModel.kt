@@ -87,8 +87,15 @@ data class ChannelState(
     val message: String? = null,
     val sorts: Map<ChannelTab, SortOption> = defaultSorts,
     /** Counts the moves between folders: each one takes the focus to the new contents. */
-    val moved: Int = 0
+    val moved: Int = 0,
+    /** One topic of a group with topics: only its messages are read. */
+    val topicId: Int? = null
 ) {
+    /**
+     * The folders and the videos come from the file index, which knows
+     * nothing of topics: a topic only has its messages, read from Telegram.
+     */
+    val tabs: List<ChannelTab> get() = if (topicId != null) listOf(ChannelTab.MESSAGES) else ChannelTab.entries
     val canGoUp: Boolean get() = parentFolderId != null || parentPath != null
     val sort: SortOption get() = sorts[tab] ?: SortOption.NEWEST
     val listing: Listing get() = listings[tab] ?: Listing()
@@ -117,9 +124,10 @@ class ChannelViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var index: Deferred<Map<Long, ApiFileDto>>? = null
 
-    fun start(id: Long) {
+    fun start(id: Long, topicId: Int? = null) {
         if (channelId == id) return
         channelId = id
+        if (topicId != null) _state.update { it.copy(topicId = topicId, tab = ChannelTab.MESSAGES) }
         load()
         viewModelScope.launch {
             runCatching { channels.details(id) }.onSuccess { d -> _state.update { it.copy(details = d) } }
@@ -280,7 +288,7 @@ class ChannelViewModel @Inject constructor(
         val found = mutableListOf<ChannelMessageDto>()
         // On an old server a page of messages may not have a single video.
         for (attempt in 0 until MESSAGE_PAGES) {
-            val page = repo.videoMessages(channelId, text, next ?: break)
+            val page = repo.videoMessages(channelId, text, next ?: break, _state.value.topicId)
             found += page.items
             next = page.next
             total = page.total?.toLong() ?: total

@@ -49,6 +49,7 @@ import androidx.tv.material3.Text
 import com.mateof.tfmtv.core.Format
 import com.mateof.tfmtv.data.model.ApiFileDto
 import com.mateof.tfmtv.data.model.ChannelMessageDto
+import com.mateof.tfmtv.data.model.ChatTopicDto
 import com.mateof.tfmtv.media.PlayEvent
 import com.mateof.tfmtv.ui.cast.CastSheet
 import com.mateof.tfmtv.ui.cast.CastTarget
@@ -84,7 +85,9 @@ fun ChannelScreen(
     channelName: String,
     onPlayInternal: (PlayEvent.Internal) -> Unit,
     onOpenCastPanel: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    /** A topic of a group with topics: only its messages are shown. */
+    topic: ChatTopicDto? = null
 ) {
     val isAdmin = com.mateof.tfmtv.ui.LocalSessionUser.current.isAdmin
     val vm: ChannelViewModel = hiltViewModel()
@@ -96,7 +99,7 @@ fun ChannelScreen(
     var focusInside by remember { mutableStateOf(false) }
     val cast: (ApiFileDto) -> Unit = { file -> castVm.open(CastTarget(file, channelId, file.name)) }
 
-    LaunchedEffect(channelId) { vm.start(channelId) }
+    LaunchedEffect(channelId) { vm.start(channelId, topic?.id) }
 
     LaunchedEffect(Unit) {
         vm.events.collect { event ->
@@ -139,15 +142,16 @@ fun ChannelScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ChannelAvatar(channelId, channelName, 46.dp)
+                if (topic != null) TopicAvatar(topic, 46.dp) else ChannelAvatar(channelId, channelName, 46.dp)
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = channelName.ifBlank { state.details?.name ?: "Canal" },
+                        text = topic?.title ?: channelName.ifBlank { state.details?.name ?: "Canal" },
                         style = MaterialTheme.typography.headlineSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val detail = state.rescanMessage ?: listOfNotNull(
+                    // In a topic the group's counts would not be its own: the group's name instead.
+                    val detail = if (topic != null) channelName.ifBlank { state.details?.name.orEmpty() } else state.rescanMessage ?: listOfNotNull(
                         state.details?.videoCount?.let { if (it == 1L) "1 vídeo" else "$it vídeos" },
                         state.details?.totalSizeText?.takeIf { it.isNotBlank() }
                     ).joinToString(" · ")
@@ -161,8 +165,8 @@ fun ChannelScreen(
                         )
                     }
                 }
-                // Favourites and looking for new files are the administrator's
-                if (isAdmin) state.details?.let { channel ->
+                // Favourites and looking for new files are the administrator's, and of the whole group
+                if (isAdmin && topic == null) state.details?.let { channel ->
                     IconPill(
                         icon = if (channel.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                         label = if (channel.isFavorite) "Quitar de favoritos" else "Añadir a favoritos",
@@ -170,7 +174,7 @@ fun ChannelScreen(
                         onClick = vm::toggleFavorite
                     )
                 }
-                if (isAdmin) IconPill(
+                if (isAdmin && topic == null) IconPill(
                     icon = if (state.rescanning) Icons.Outlined.Close else Icons.Outlined.Sync,
                     label = if (state.rescanning) "Cancelar búsqueda" else "Buscar ficheros nuevos",
                     selected = state.rescanning,
@@ -183,7 +187,7 @@ fun ChannelScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ChannelTab.entries.forEach { tab ->
+                state.tabs.forEach { tab ->
                     TabChip(
                         label = tab.label,
                         selected = state.tab == tab,
@@ -202,7 +206,7 @@ fun ChannelScreen(
                     label = when (state.tab) {
                         ChannelTab.FOLDERS -> "Buscar en la carpeta"
                         ChannelTab.VIDEOS -> "Buscar vídeo"
-                        ChannelTab.MESSAGES -> "Buscar mensaje"
+                        ChannelTab.MESSAGES -> if (topic != null) "Buscar en el tema" else "Buscar mensaje"
                     },
                     modifier = Modifier.width(220.dp)
                 )
@@ -228,6 +232,7 @@ fun ChannelScreen(
                             state.search.isNotBlank() -> "Nada coincide con «${state.search}»."
                             state.tab == ChannelTab.FOLDERS -> "Esta carpeta no contiene vídeos."
                             state.tab == ChannelTab.VIDEOS -> "No hay vídeos indexados en este canal. Prueba con «Buscar ficheros nuevos»."
+                            topic != null -> "Este tema no tiene mensajes con vídeo."
                             else -> "Este canal no tiene mensajes con vídeo."
                         }
                     )

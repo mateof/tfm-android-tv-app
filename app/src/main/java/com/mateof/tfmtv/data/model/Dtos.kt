@@ -61,8 +61,42 @@ data class ChannelDto(
     val folderCount: Long? = null,
     val totalSize: Long? = null,
     val totalSizeText: String? = null,
-    val videoCount: Long? = null
+    val videoCount: Long? = null,
+    /** A group with topics (`messages.topics`); missing on older servers. */
+    val isForum: Boolean = false
 )
+
+/** A topic of a group with topics: `GET /api/v1/channels/{id}/topics`. */
+@Serializable
+data class ChatTopicDto(
+    /** What `topicId` takes; "General" is [GENERAL_ID]. */
+    val id: Int = 0,
+    val title: String = "",
+    /** `#rrggbb`. */
+    val color: String? = null,
+    val lastMessageDate: String? = null,
+    val isPinned: Boolean = false,
+    val isClosed: Boolean = false
+) {
+    val isGeneral: Boolean get() = id == GENERAL_ID
+
+    /** What its circle shows: Telegram marks "General" with a `#`. */
+    val initial: String get() = if (isGeneral) "#" else title.trim().take(1).uppercase().ifBlank { "#" }
+
+    /** Opaque ARGB of [color], or Telegram's default blue when it cannot be read. */
+    val colorArgb: Long get() = parseTopicColor(color)
+
+    companion object {
+        const val GENERAL_ID = 1
+        const val DEFAULT_COLOR = 0xFF6FB9F0
+
+        fun parseTopicColor(hex: String?): Long {
+            val digits = hex?.trim()?.removePrefix("#") ?: return DEFAULT_COLOR
+            if (digits.length != 6) return DEFAULT_COLOR
+            return digits.toLongOrNull(16)?.let { 0xFF000000 or it } ?: DEFAULT_COLOR
+        }
+    }
+}
 
 @Serializable
 data class ChatFolderDto(

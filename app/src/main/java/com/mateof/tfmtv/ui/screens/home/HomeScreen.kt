@@ -87,6 +87,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(
     onChannel: (Long, String) -> Unit,
+    onTopics: (Long, String) -> Unit,
     onReconfigure: () -> Unit,
     onLibraryItem: (String) -> Unit,
     onLibraryCollection: (String) -> Unit,
@@ -97,6 +98,8 @@ fun HomeScreen(
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    // Every way into a channel (sections, start, search, menus) goes through here.
+    val openChannel: (Long, String) -> Unit = { id, name -> if (vm.opensTopics(id)) onTopics(id, name) else onChannel(id, name) }
     val user = LocalSessionUser.current
     val canDownload = com.mateof.tfmtv.ui.components.rememberCanDownload()
     val offline = com.mateof.tfmtv.ui.components.rememberOfflineDownloads()
@@ -173,7 +176,7 @@ fun HomeScreen(
                         section = section,
                         state = state,
                         vm = vm,
-                        onChannel = onChannel,
+                        onChannel = openChannel,
                         onChannelMenu = { channelMenu = it },
                         onReconfigure = onReconfigure,
                         onSwitchProfile = onSwitchProfile,
@@ -231,7 +234,7 @@ fun HomeScreen(
             title = channel.name.orEmpty(),
             onDismiss = { channelMenu = null },
             actions = listOfNotNull(
-                MenuAction("Abrir", Icons.AutoMirrored.Outlined.OpenInNew) { onChannel(channel.id, channel.name.orEmpty()) },
+                MenuAction("Abrir", Icons.AutoMirrored.Outlined.OpenInNew) { openChannel(channel.id, channel.name.orEmpty()) },
                 // Favourites and hidden channels are the administrator's
                 if (!user.isAdmin) null else MenuAction(
                     if (channel.isFavorite) "Quitar de favoritos" else "Añadir a favoritos",

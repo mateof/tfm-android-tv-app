@@ -14,6 +14,7 @@ import com.mateof.tfmtv.data.model.ChannelRefreshResultDto
 import com.mateof.tfmtv.data.model.ChannelFoldersDto
 import com.mateof.tfmtv.data.model.ChannelMessageDto
 import com.mateof.tfmtv.data.model.ChatSearchDto
+import com.mateof.tfmtv.data.model.ChatTopicDto
 import com.mateof.tfmtv.data.model.FolderContentsDto
 import com.mateof.tfmtv.data.model.GlobalSearchDto
 import com.mateof.tfmtv.data.model.SystemInfoDto
@@ -131,8 +132,14 @@ interface ChannelsApi {
         @Query("kind") kind: String,
         @Query("q") q: String? = null,
         @Query("offsetId") offsetId: Long = 0,
-        @Query("limit") limit: Int = 60
+        @Query("limit") limit: Int = 60,
+        /** Only this topic of a group with topics (`messages.topics`); null for the whole chat. */
+        @Query("topicId") topicId: Int? = null
     ): ApiEnvelope<ChatSearchDto>
+
+    /** The topics of a group with topics, pinned first, then by latest message (`messages.topics`). */
+    @GET("api/v1/channels/{id}/topics")
+    suspend fun topics(@Path("id") id: String): ApiEnvelope<List<ChatTopicDto>>
 
     @POST("api/v1/channels/{id}/favorite")
     suspend fun addFavorite(@Path("id") id: String): ApiEnvelope<JsonElement>
