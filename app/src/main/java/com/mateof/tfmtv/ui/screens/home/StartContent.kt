@@ -239,6 +239,7 @@ private fun Rows(
         state.nextEpisodes.isNotEmpty() || state.nextSeries.isNotEmpty() -> "next"
         state.recentMovies.isNotEmpty() -> "movies"
         state.recentSeries.isNotEmpty() -> "series"
+        state.recentDocumentaries.isNotEmpty() -> "documentaries"
         else -> "channels"
     }
 
@@ -324,6 +325,9 @@ private fun Rows(
                 item(key = row.key) { PosterRow(row, rowSpec, urls, firstRow, back, onHero, onMenu, openItem) }
             }
             posters("series", "Series añadidas", "Serie añadida", state.recentSeries)?.let { row ->
+                item(key = row.key) { PosterRow(row, rowSpec, urls, firstRow, back, onHero, onMenu, openItem) }
+            }
+            posters("documentaries", "Documentales añadidos", "Documental añadido", state.recentDocumentaries)?.let { row ->
                 item(key = row.key) { PosterRow(row, rowSpec, urls, firstRow, back, onHero, onMenu, openItem) }
             }
             posters("top", "Mejor valoradas sin ver", "Sin ver", state.topMovies)?.let { row ->
