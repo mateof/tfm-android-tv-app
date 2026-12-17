@@ -25,6 +25,7 @@ enum class HomeSection(val label: String) {
     FAVORITES("Favoritos"),
     MINE("Mis canales"),
     SHARED("Compartidos"),
+    GROUPS("Grupos"),
     FOLDERS("Carpetas"),
     ALL("Todos"),
     DOWNLOADS("Descargas"),
@@ -45,6 +46,7 @@ data class HomeState(
     val listed: List<ChannelDto> = channels.visible()
     val mine: List<ChannelDto> get() = listed.filter { it.isOwner }
     val favorites: List<ChannelDto> get() = listed.filter { it.isFavorite }
+    val groups: List<ChannelDto> get() = listed.filter { it.isGroup }
 
     fun channelCount(folder: ChatFolderDto): Int = folder.channels.visible().size
 
@@ -56,6 +58,7 @@ data class HomeState(
             HomeSection.MINE -> mine
             HomeSection.SHARED -> listed.filter { !it.isOwner }
             HomeSection.FAVORITES -> favorites
+            HomeSection.GROUPS -> groups
             HomeSection.ALL -> listed
             HomeSection.FOLDERS -> folders.firstOrNull { it.id == openFolderId }?.channels?.visible().orEmpty()
             else -> emptyList()
@@ -171,3 +174,6 @@ class HomeViewModel @Inject constructor(
 
     fun messageShown() = _state.update { it.copy(message = null) }
 }
+
+/** Groups and supergroups, with topics or not; not channels nor private chats (as the web's "Grupos"). */
+val ChannelDto.isGroup: Boolean get() = type.equals("group", ignoreCase = true)
