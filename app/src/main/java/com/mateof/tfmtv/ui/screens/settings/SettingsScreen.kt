@@ -103,6 +103,7 @@ data class SettingsState(
     val effects: EffectsMode = EffectsMode.AUTO,
     val thumbnails: Boolean = true,
     val autoplay: Boolean = true,
+    val skipSegments: Boolean = false,
     val trailerPlayer: TrailerPlayer = TrailerPlayer.AUTO,
     val appVersion: String = "",
     val update: UpdateState = UpdateState()
@@ -143,6 +144,7 @@ class SettingsViewModel @Inject constructor(
             effects = prefs.effects.value,
             thumbnails = prefs.thumbnails.value,
             autoplay = prefs.autoplayNext.value,
+            skipSegments = prefs.skipSegments.value,
             trailerPlayer = prefs.trailerPlayer.value,
             appVersion = updater.currentVersion
         )
@@ -158,6 +160,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { prefs.effects.collect { v -> _state.update { it.copy(effects = v) } } }
         viewModelScope.launch { prefs.thumbnails.collect { v -> _state.update { it.copy(thumbnails = v) } } }
         viewModelScope.launch { prefs.autoplayNext.collect { v -> _state.update { it.copy(autoplay = v) } } }
+        viewModelScope.launch { prefs.skipSegments.collect { v -> _state.update { it.copy(skipSegments = v) } } }
         viewModelScope.launch { prefs.trailerPlayer.collect { v -> _state.update { it.copy(trailerPlayer = v) } } }
         viewModelScope.launch {
             features.capabilities.collect { c -> _state.update { it.copy(serverVersion = c.serverVersion, features = c.features.size) } }
@@ -171,6 +174,7 @@ class SettingsViewModel @Inject constructor(
     fun setTrailerPlayer(value: TrailerPlayer) = viewModelScope.launch { prefs.saveTrailerPlayer(value) }
     fun toggleThumbnails() = viewModelScope.launch { prefs.saveThumbnails(!_state.value.thumbnails) }
     fun toggleAutoplay() = viewModelScope.launch { prefs.saveAutoplayNext(!_state.value.autoplay) }
+    fun toggleSkipSegments() = viewModelScope.launch { prefs.saveSkipSegments(!_state.value.skipSegments) }
     fun toggleHiddenChannels() = viewModelScope.launch { prefs.saveShowHiddenChannels(!_state.value.showHiddenChannels) }
 
     fun checkUpdates() {
@@ -280,6 +284,16 @@ fun SettingsContent(onReconfigure: () -> Unit, onSwitchProfile: () -> Unit = {})
                             "Al acabar un episodio empieza el siguiente; lo ofrece 25 s antes del final.",
                             state.autoplay,
                             vm::toggleAutoplay
+                        )
+                        Toggle(
+                            "Saltar intros y créditos automáticamente",
+                            "En los créditos pasa al siguiente episodio, si lo hay. Apagado, se ofrece un botón.",
+                            state.skipSegments,
+                            vm::toggleSkipSegments
+                        )
+                        Note(
+                            "Los tiempos de intros y créditos son de TheIntroDB (https://theintrodb.org). Al abrir un vídeo " +
+                                "identificado se le pregunta por su ID, el episodio y la duración. Solo en el reproductor interno."
                         )
                         Note("El idioma del audio y de los subtítulos que elijas en el reproductor se recuerda para los siguientes vídeos.")
                         Setting("Tráileres", state.trailerPlayer.label, onClick = { choice = Choice.TRAILER })

@@ -40,6 +40,8 @@ screen and play the videos stored in them.
 - **Player**: own controls for the remote (seek bar that speeds up while held, ±10/30 s,
   audio track, subtitles, speed, picture), time left and when it ends, the **next episode**
   offered before the end and played on its own, and the chosen languages remembered.
+  **Skip intro and credits** in identified movies and episodes, with a button or on its own
+  (off by default), with the times of [TheIntroDB](https://theintrodb.org).
   ExoPlayer + FFmpeg software decoders (NextLib) for MKV/AVI with AC3/DTS/Xvid. VLC or any
   other installed player can be used instead.
 - **Send to a TV over DLNA**, through this device when the TV cannot reach the server.
@@ -65,7 +67,8 @@ added automatically) and the API key if the server requires one.
 ## Testing without a server
 
 `tools/fake_tfm_server.py` serves a made-up library, channels and messages with invented
-artwork (Pillow), and streams `tools/media/movie.mkv` as every video. The emulator sees the
+artwork (Pillow), and streams `tools/media/movie.mkv` as every video. `tools/media/series1.mp4` (2901 s)
+and `movie1.mp4` (7561 s) get real intro and credits times. The emulator sees the
 PC at `10.0.2.2`. `--old` plays an old server, `--broken` makes every video fail.
 
 ## Build

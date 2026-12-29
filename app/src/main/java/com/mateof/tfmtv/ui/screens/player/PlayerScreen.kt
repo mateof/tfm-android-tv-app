@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +84,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.mateof.tfmtv.core.Format
+import com.mateof.tfmtv.playback.segments.SkipAction
 import com.mateof.tfmtv.ui.components.Art
 import com.mateof.tfmtv.ui.components.Clock
 import com.mateof.tfmtv.ui.components.IconPill
@@ -136,6 +138,8 @@ fun PlayerScreen(
     val held = remember { HeldSeek() }
     val root = remember { FocusRequester() }
     val playButton = remember { FocusRequester() }
+    val skipButton = remember { FocusRequester() }
+    var skipFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(url) { vm.prepare(url, title, channelId, fileId, startMs) }
 
@@ -151,8 +155,13 @@ fun PlayerScreen(
 
     val failed = state.error != null
     val remaining = if (state.durationMs > 0) state.durationMs - state.positionMs else Long.MAX_VALUE
+    val startsSoon = !state.ended && state.autoplay && state.durationMs > 3 * PlayerViewModel.NEXT_PROMPT_MS &&
+        remaining <= PlayerViewModel.NEXT_PROMPT_MS
     val offerNext = state.next != null && !dismissedNext && !failed && overlay == Overlay.NONE && picker == null &&
-        (state.ended || (state.autoplay && state.durationMs > 3 * PlayerViewModel.NEXT_PROMPT_MS && remaining <= PlayerViewModel.NEXT_PROMPT_MS))
+        (state.ended || startsSoon || state.skip?.action == SkipAction.NEXT_EPISODE)
+    val offerSkip = state.skip != null && state.skip?.action != SkipAction.NEXT_EPISODE && !failed && !state.ended &&
+        scrub == null && overlay != Overlay.SEEK && picker == null
+    val skipTakesFocus = offerSkip && overlay == Overlay.NONE
 
     // The end: the next episode, its offer, or out.
     LaunchedEffect(state.ended) {
@@ -167,12 +176,22 @@ fun PlayerScreen(
         }
     }
 
-    LaunchedEffect(overlay, failed) {
+    LaunchedEffect(overlay, failed, skipTakesFocus) {
         when {
             failed -> Unit
             overlay == Overlay.FULL -> playButton.requestSoon()
+            skipTakesFocus -> skipButton.requestSoon()
             else -> root.requestSoon()
         }
+    }
+    LaunchedEffect(scrub != null) { vm.setScrubbing(scrub != null) }
+    LaunchedEffect(state.fileId) {
+        scrub = null
+        commitAt = 0L
+        if (overlay == Overlay.SEEK) overlay = Overlay.NONE
+    }
+    LaunchedEffect(offerSkip) {
+        if (!offerSkip && skipFocused && overlay == Overlay.FULL && picker == null) playButton.requestSoon()
     }
     // The panel takes the focus with it when it closes.
     LaunchedEffect(picker) {
@@ -210,6 +229,10 @@ fun PlayerScreen(
         if (overlay == Overlay.NONE) overlay = Overlay.SEEK
     }
 
+    val failedNow by rememberUpdatedState(failed)
+    val offerNextNow by rememberUpdatedState(offerNext)
+    val offerSkipNow by rememberUpdatedState(offerSkip)
+
     fun onKey(event: KeyEvent): Boolean {
         val down = event.type == KeyEventType.KeyDown
         val repeat = event.nativeKeyEvent.repeatCount
@@ -224,7 +247,7 @@ fun PlayerScreen(
             Key.MediaNext -> { if (down && repeat == 0) vm.playNext(); return true }
             Key.MediaPrevious -> { if (down && repeat == 0) vm.playPrevious(); return true }
         }
-        if (failed) return false
+        if (failedNow) return false
 
         val back = event.key == Key.DirectionLeft || event.key == Key.MediaRewind
         val forth = event.key == Key.DirectionRight || event.key == Key.MediaFastForward
@@ -247,7 +270,9 @@ fun PlayerScreen(
             return false
         }
         return when {
-            ok && offerNext -> { if (!down) vm.playNext(); true }
+            ok && offerNextNow -> { if (!down) vm.playNext(); true }
+            ok && offerSkipNow -> { if (!down) vm.skip(); true }
+            event.key == Key.Back && offerSkipNow -> { if (!down) vm.dismissSkip(); true }
             ok -> {
                 if (!down) {
                     vm.togglePlay()
@@ -272,6 +297,7 @@ fun PlayerScreen(
                 if (overlay == Overlay.SEEK) overlay = Overlay.NONE
             }
             overlay != Overlay.NONE -> overlay = Overlay.NONE
+            offerSkip || (offerNext && !state.ended && !startsSoon) -> vm.dismissSkip()
             offerNext && !state.ended -> dismissedNext = true
             else -> onBack()
         }
@@ -360,8 +386,20 @@ fun PlayerScreen(
         NextOffer(
             visible = offerNext,
             next = state.next,
-            secondsLeft = if (state.ended) null else (remaining / 1000).toInt().coerceAtLeast(0),
+            secondsLeft = if (startsSoon) (remaining / 1000).toInt().coerceAtLeast(0) else null,
+            ended = state.ended,
             onPlay = { vm.playNext() }
+        )
+
+        SkipButton(
+            visible = offerSkip,
+            action = state.skip?.action,
+            focus = skipButton,
+            onSkip = { vm.skip() },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = SIDE, bottom = if (overlay == Overlay.FULL) 150.dp else 40.dp)
+                .onFocusChanged { skipFocused = it.hasFocus }
         )
 
         state.error?.let { message ->
@@ -526,7 +564,7 @@ private fun BoxScope.Controls(
 
 /** Over the last seconds of an episode. It does not take the focus: OK plays it, BACK sends it away. */
 @Composable
-private fun BoxScope.NextOffer(visible: Boolean, next: NextEpisode?, secondsLeft: Int?, onPlay: () -> Unit) {
+private fun BoxScope.NextOffer(visible: Boolean, next: NextEpisode?, secondsLeft: Int?, ended: Boolean, onPlay: () -> Unit) {
     AnimatedVisibility(
         visible = visible && next != null,
         enter = fadeIn(tween(260)) + slideInHorizontally(tween(320)) { it / 3 },
@@ -556,8 +594,11 @@ private fun BoxScope.NextOffer(visible: Boolean, next: NextEpisode?, secondsLeft
                 ProgressBar(1f - secondsLeft * 1000f / PlayerViewModel.NEXT_PROMPT_MS, height = 3.dp)
             }
             Text(
-                if (secondsLeft != null) "Empieza en $secondsLeft s · OK para verlo ya · ATRÁS para quedarte"
-                else "OK para verlo · ATRÁS para salir",
+                when {
+                    ended -> "OK para verlo · ATRÁS para salir"
+                    secondsLeft != null -> "Empieza en $secondsLeft s · OK para verlo ya · ATRÁS para quedarte"
+                    else -> "OK para verlo ya · ATRÁS para quedarte"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = OnSurfaceMuted
             )

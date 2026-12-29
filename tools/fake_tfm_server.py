@@ -6,7 +6,9 @@ Usage: python fake_tfm_server.py [port] [--old] [--slow] [--broken]
   --slow    every answer takes a second
   --broken  the streams answer 500
 
-Serves media/movie.mkv (or .mp4, .bin) next to this script as every video. To make one with
+Serves media/movie.mkv (or .mp4, .bin) next to this script as every video, or media/<item id>.mp4 for
+the files of that item: series1 and movie1 have real TMDB ids, so with a video as long as the real one
+(2901 s and 7561 s) the app gets their intro and credits from TheIntroDB. To make a video with
 two audio tracks and subtitles:
 
   ffmpeg -f lavfi -i testsrc2=s=640x360:r=24 -f lavfi -i sine=220 -f lavfi -i sine=440 -i s.srt \
@@ -30,6 +32,7 @@ except ImportError:  # no Pillow: the app shows its placeholders
 HERE = os.path.dirname(os.path.abspath(__file__))
 MEDIA = next((p for p in (os.path.join(HERE, "media", "movie" + e) for e in (".mkv", ".mp4", ".bin")) if os.path.exists(p)), None)
 SIZE = os.path.getsize(MEDIA) if MEDIA else 0
+REAL_TMDB_IDS = {"series1": "1396", "movie1": "1726"}
 FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 PORT = next((int(a) for a in sys.argv[1:] if a.isdigit()), 8099)
 OLD = "--old" in FLAGS
@@ -167,7 +170,8 @@ def item_dto(iid):
         "id": iid, "kind": it["kind"], "title": it["title"], "originalTitle": None, "year": it["year"], "overview": it["overview"],
         "genres": it["genres"], "rating": it["rating"], "voteCount": 1200, "runtime": it["runtime"],
         "posterUrl": image("poster", it["title"]), "backdropUrl": image("backdrop", it["title"]),
-        "provider": "tmdb", "providerId": iid, "fileCount": len(it["files"]), "channelIds": [it["files"][0][0]],
+        "provider": "tmdb", "providerId": REAL_TMDB_IDS.get(iid, iid),
+        "externalIds": {"tmdb": REAL_TMDB_IDS[iid]} if iid in REAL_TMDB_IDS else {}, "fileCount": len(it["files"]), "channelIds": [it["files"][0][0]],
         "seasonCount": it.get("seasons", 0), "addedAt": f"{it['year']}-11-01T10:00:00Z",
         "watch": {"completed": (done == len(states)) if series else done > 0, "inProgress": going is not None,
                   "positionMs": going["positionMs"] if going else 0, "durationMs": going["durationMs"] if going else 0,
@@ -649,28 +653,37 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(ok(watch_dto(*key)))
         return self.send_json(ok(None))
 
+    def media_of_item(self):
+        path = unquote(urlparse(self.path).path)
+        for iid, it in ITEMS.items():
+            own = os.path.join(HERE, "media", f"{iid}.mp4")
+            if os.path.exists(own) and any(f"/{f['id']}/" in path for _, f, _, _ in it["files"]):
+                return own, os.path.getsize(own)
+        return MEDIA, SIZE
+
     def stream(self):
-        if "--broken" in FLAGS or not MEDIA:
+        media, size = self.media_of_item()
+        if "--broken" in FLAGS or not media:
             return self.send_json(error("internal_error", "broken"), 500)
         rng = self.headers.get("Range")
-        start, end = 0, SIZE - 1
+        start, end = 0, size - 1
         if rng:
             m = re.match(r"bytes=(\d*)-(\d*)", rng)
             if m:
                 start = int(m.group(1) or 0)
-                end = min(int(m.group(2)), SIZE - 1) if m.group(2) else end
+                end = min(int(m.group(2)), size - 1) if m.group(2) else end
         # Like the real GetFileStreamCached: open-ended ranges get at most 4 MB.
         end = min(end, start + 4 * 1024 * 1024 - 1)
         self.send_response(206)
         self.send_header("Content-Type", "video/x-matroska")
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(end - start + 1))
-        self.send_header("Content-Range", f"bytes {start}-{end}/{SIZE}")
+        self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
         if self.command == "HEAD":
             return
         try:
-            with open(MEDIA, "rb") as fh:
+            with open(media, "rb") as fh:
                 fh.seek(start)
                 left = end - start + 1
                 while left > 0:
