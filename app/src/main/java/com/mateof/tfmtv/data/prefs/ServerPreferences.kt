@@ -87,6 +87,7 @@ class ServerPreferences @Inject constructor(
         val EFFECTS = stringPreferencesKey("effects")
         val THUMBNAILS = booleanPreferencesKey("video_thumbnails")
         val AUTOPLAY = booleanPreferencesKey("autoplay_next")
+        val SKIP_SEGMENTS = booleanPreferencesKey("skip_segments")
         val TRAILER_PLAYER = stringPreferencesKey("trailer_player")
         val AUDIO_LANGUAGE = stringPreferencesKey("audio_language")
         val TEXT_LANGUAGE = stringPreferencesKey("text_language")
@@ -147,6 +148,10 @@ class ServerPreferences @Inject constructor(
         .map { it[Keys.AUTOPLAY] ?: true }
         .stateIn(scope, SharingStarted.Eagerly, true)
 
+    val skipSegments: StateFlow<Boolean> = context.dataStore.data
+        .map { it[Keys.SKIP_SEGMENTS] ?: false }
+        .stateIn(scope, SharingStarted.Eagerly, false)
+
     /** "Recordar este perfil": the app opens with the last profile instead of asking. */
     val rememberProfile: StateFlow<Boolean> = context.dataStore.data
         .map { it[Keys.REMEMBER_PROFILE] ?: false }
@@ -188,6 +193,10 @@ class ServerPreferences @Inject constructor(
 
     suspend fun saveAutoplayNext(value: Boolean) {
         context.dataStore.edit { p -> p[Keys.AUTOPLAY] = value }
+    }
+
+    suspend fun saveSkipSegments(value: Boolean) {
+        context.dataStore.edit { p -> p[Keys.SKIP_SEGMENTS] = value }
     }
 
     suspend fun saveAudioLanguage(value: String) {

@@ -166,6 +166,7 @@ data class LibraryItemDetailDto(
     val provider: String? = null,
     val providerId: String? = null,
     val imdbId: String? = null,
+    val externalIds: Map<String, String> = emptyMap(),
     val locked: Boolean = false,
     val fileCount: Int = 0,
     val channelIds: List<Long> = emptyList(),

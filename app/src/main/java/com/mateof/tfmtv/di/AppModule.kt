@@ -1,5 +1,8 @@
 package com.mateof.tfmtv.di
 
+import android.content.Context
+import android.util.Log
+import com.mateof.tfmtv.BuildConfig
 import com.mateof.tfmtv.data.api.AuthApi
 import com.mateof.tfmtv.data.api.ChannelsApi
 import com.mateof.tfmtv.data.api.FilesApi
@@ -8,9 +11,13 @@ import com.mateof.tfmtv.data.api.SearchApi
 import com.mateof.tfmtv.data.api.SystemApi
 import com.mateof.tfmtv.data.net.ApiKeyInterceptor
 import com.mateof.tfmtv.data.net.HostSelectionInterceptor
+import com.mateof.tfmtv.playback.segments.SegmentRepository
+import com.mateof.tfmtv.playback.segments.SegmentSource
+import com.mateof.tfmtv.playback.segments.TheIntroDbSource
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -63,4 +70,16 @@ object AppModule {
     @Provides @Singleton fun provideFilesApi(r: Retrofit): FilesApi = r.create(FilesApi::class.java)
     @Provides @Singleton fun provideSearchApi(r: Retrofit): SearchApi = r.create(SearchApi::class.java)
     @Provides @Singleton fun provideLibraryApi(r: Retrofit): LibraryApi = r.create(LibraryApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideSegmentSource(json: Json): SegmentSource =
+        TheIntroDbSource.create(json, userAgent = "TFM-TV/${BuildConfig.VERSION_NAME}")
+
+    @Provides
+    @Singleton
+    fun provideSegmentRepository(@ApplicationContext context: Context, source: SegmentSource, json: Json): SegmentRepository =
+        SegmentRepository(source, context.cacheDir.resolve("segments.json"), json, onFailure = {
+            Log.w("SegmentRepository", "Segments: ${it.message}")
+        })
 }

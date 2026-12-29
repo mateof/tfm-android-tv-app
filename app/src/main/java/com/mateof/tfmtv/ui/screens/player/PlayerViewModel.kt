@@ -28,6 +28,11 @@ import com.mateof.tfmtv.data.repo.MediaUrls
 import com.mateof.tfmtv.data.repo.WatchRepository
 import com.mateof.tfmtv.media.PlayLauncher
 import com.mateof.tfmtv.media.VideoPlayers
+import com.mateof.tfmtv.playback.segments.MediaIdentity
+import com.mateof.tfmtv.playback.segments.SegmentRepository
+import com.mateof.tfmtv.playback.segments.SkipAction
+import com.mateof.tfmtv.playback.segments.SkipOffer
+import com.mateof.tfmtv.playback.segments.SkipSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
@@ -39,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -58,6 +64,7 @@ data class NextEpisode(
 )
 
 data class PlayerState(
+    val fileId: String = "",
     val title: String = "",
     val subtitle: String? = null,
     val playing: Boolean = false,
@@ -77,6 +84,7 @@ data class PlayerState(
     val previous: NextEpisode? = null,
     val next: NextEpisode? = null,
     val autoplay: Boolean = true,
+    val skip: SkipOffer? = null,
     val notice: String? = null
 )
 
@@ -90,7 +98,8 @@ class PlayerViewModel @Inject constructor(
     private val launcher: PlayLauncher,
     private val players: VideoPlayers,
     private val mediaUrls: MediaUrls,
-    private val offline: com.mateof.tfmtv.offline.OfflineDownloads
+    private val offline: com.mateof.tfmtv.offline.OfflineDownloads,
+    private val segments: SegmentRepository
 ) : ViewModel() {
 
     val player: ExoPlayer
@@ -106,6 +115,8 @@ class PlayerViewModel @Inject constructor(
     private var clock: Job? = null
     private var noticeJob: Job? = null
     private var warnedAboutSaving = false
+    private var skips = SkipSession()
+    private var scrubbing = false
 
     /**
      * From opening a video until it is ready. Until then the player still
@@ -195,6 +206,37 @@ class PlayerViewModel @Inject constructor(
                 durationMs = if (duration == C.TIME_UNSET || duration < 0) 0 else duration
             )
         }
+        offerSkip()
+    }
+
+    private fun offerSkip() {
+        val now = _state.value
+        val offer = if (now.ended) null else skips.offer(now.positionMs, hasNext = now.next != null)
+        if (offer != null && prefs.skipSegments.value && player.isPlaying && !scrubbing && skips.takeAutomatic(offer)) {
+            skip(offer)
+            if (offer.action == SkipAction.INTRO) notice("Intro saltada")
+            if (offer.action == SkipAction.CREDITS) notice("Créditos saltados")
+        } else {
+            _state.update { it.copy(skip = offer) }
+        }
+    }
+
+    fun skip() {
+        _state.value.skip?.let(::skip)
+    }
+
+    private fun skip(offer: SkipOffer) {
+        _state.update { it.copy(skip = null) }
+        if (offer.action == SkipAction.NEXT_EPISODE) playNext() else seekTo(offer.segment.endMs)
+    }
+
+    fun setScrubbing(value: Boolean) {
+        scrubbing = value
+    }
+
+    fun dismissSkip() {
+        _state.value.skip?.let(skips::dismiss)
+        _state.update { it.copy(skip = null) }
     }
 
     fun prepare(url: String, title: String, channelId: Long, fileId: String, startMs: Long) {
@@ -208,10 +250,11 @@ class PlayerViewModel @Inject constructor(
         this.url = url
         this.channelId = channelId
         this.fileId = fileId
+        skips = SkipSession()
         _state.update {
             it.copy(
-                title = title, subtitle = null, ended = false, error = null, buffering = true,
-                positionMs = startMs, bufferedMs = 0, durationMs = 0, previous = null, next = null
+                fileId = fileId, title = title, subtitle = null, ended = false, error = null, buffering = true,
+                positionMs = startMs, bufferedMs = 0, durationMs = 0, previous = null, next = null, skip = null
             )
         }
         player.setMediaItem(
@@ -249,6 +292,7 @@ class PlayerViewModel @Inject constructor(
             val (file, item) = found
             if (!item.isSeries) {
                 _state.update { it.copy(title = item.title, subtitle = item.year?.toString()) }
+                loadSegments(channel, id, MediaIdentity.of(file, item))
                 return@launch
             }
             val episodes = item.seasons.sortedBy { it.number }.flatMap { s -> s.episodes.sortedBy { it.number } }
@@ -272,7 +316,17 @@ class PlayerViewModel @Inject constructor(
                     previous = neighbour((0 until here).reversed())?.let { e -> episodeOf(item, e.season, e.number, e.title, e.stillUrl, e.files, file) }
                 )
             }
+            loadSegments(channel, id, MediaIdentity.of(file, item, current.season, current.number))
         }
+    }
+
+    private suspend fun loadSegments(channel: Long, id: String, media: MediaIdentity?) {
+        if (media == null) return
+        val duration = _state.first { it.durationMs > 0 }.durationMs
+        if (channel != channelId || id != fileId || player.isCurrentMediaItemLive) return
+        val found = segments.segments(media, duration)
+        if (channel != channelId || id != fileId) return
+        skips = SkipSession(found)
     }
 
     private fun offlineEpisode(channel: Long, id: String): Pair<LibraryFileDto, LibraryItemDetailDto>? {
@@ -311,13 +365,14 @@ class PlayerViewModel @Inject constructor(
             notice("Este episodio no tiene URL de reproducción")
             return
         }
+        opening = true
         player.stop()
         open(target, episode.title, file.channelId, file.fileId, file.watch?.takeIf { it.inProgress }?.positionMs ?: 0L)
     }
 
     private fun nearEnd(): Boolean {
         val s = _state.value
-        return s.durationMs > 0 && s.durationMs - s.positionMs < NEXT_PROMPT_MS
+        return s.durationMs > 0 && (s.durationMs - s.positionMs < NEXT_PROMPT_MS || skips.reachedCredits(s.positionMs))
     }
 
     // ----- controls -----
@@ -338,6 +393,7 @@ class PlayerViewModel @Inject constructor(
         val target = if (end > 0) positionMs.coerceIn(0, end) else positionMs.coerceAtLeast(0)
         player.seekTo(target)
         _state.update { it.copy(positionMs = target, ended = false) }
+        offerSkip()
     }
 
     fun seekBy(ms: Long) = seekTo(_state.value.positionMs + ms)
